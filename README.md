@@ -16,7 +16,9 @@ npm run dev
 
 Wait for the **Electron** window (the UI is not meant to be opened in Chrome at `http://localhost:5173` — there is no preload there, so file pickers and IPC will not work).
 
-On Windows you can double-click `run.bat` after placing it in the project root (it runs `npm install` then `npm run dev`).
+**Windows:** double-click `run.bat` in the project root (runs `npm install` then `npm run dev`).
+
+**macOS:** double-click `run.command` in Finder (opens Terminal and does the same). The first time, if macOS blocks it, right-click → **Open**, or run `chmod +x run.command` once in Terminal from the project folder.
 
 **Production smoke test (no Vite):** after `npm run build`, run `npx electron .` from the project root so the window loads `dist/index.html`.
 

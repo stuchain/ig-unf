@@ -3,3 +3,6 @@
 
 # Windows scripts keep CRLF if you prefer local tooling
 *.bat text eol=crlf
+
+# macOS Terminal launcher — must be LF
+*.command text eol=lf
