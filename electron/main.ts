@@ -6,7 +6,8 @@ import {
   fileSnapshotMismatch,
   getFileSnapshot,
   loadFollowerRows,
-  parseXlsxPreview
+  parseXlsxPreview,
+  syncAllRowFillsFromTriageStatus
 } from "../src/main/services/xlsxService";
 import { appendHistory, clearSession, exportHistory, loadSession, saveSession } from "../src/main/services/sessionService";
 import { computeProgress } from "../src/shared/progress";
@@ -53,6 +54,7 @@ async function resyncSessionFromWorkbook(): Promise<void> {
     const { rows } = await loadFollowerRows(session.xlsxPath, session.sheetName, session.usernameColIndex);
     session.rows = rows;
     session.rowCountSnapshot = rows.length;
+    await syncAllRowFillsFromTriageStatus(session.xlsxPath, session.sheetName, session.usernameColIndex);
     session.fileSnapshot = await getFileSnapshot(session.xlsxPath);
     applyPendingCursor(session);
   } catch {
@@ -62,6 +64,10 @@ async function resyncSessionFromWorkbook(): Promise<void> {
 
 async function searchCurrent(): Promise<void> {
   if (!session) throw new Error("Session not loaded.");
+  const cur = session.rows[session.currentIndex];
+  if (cur && cur.status !== "pending" && cur.status !== "in_progress") {
+    applyPendingCursor(session);
+  }
   const row = session.rows[session.currentIndex];
   const nowIso = new Date().toISOString();
 
@@ -96,12 +102,14 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  createWindow();
+  // Load + resync before any window loads so the first session:get sees the correct cursor
+  // (first row still pending in Excel), not stale JSON from the last run.
   session = await loadSession();
   if (session) {
     await resyncSessionFromWorkbook();
     await saveSession(session);
   }
+  createWindow();
 });
 
 app.on("window-all-closed", async () => {
@@ -127,6 +135,7 @@ ipcMain.handle(
   "session:create",
   async (_event, xlsxPath: string, sheetName: string, usernameColIndex: number, browser: BrowserType) => {
     const { rows, warnings } = await loadFollowerRows(xlsxPath, sheetName, usernameColIndex);
+    await syncAllRowFillsFromTriageStatus(xlsxPath, sheetName, usernameColIndex);
     const fileSnapshot = await getFileSnapshot(xlsxPath);
     session = {
       id: `${Date.now()}`,
@@ -226,6 +235,7 @@ ipcMain.handle("runner:pause", async () => {
 
 ipcMain.handle("runner:resume", async () => {
   if (!session) throw new Error("No active session.");
+  await resyncSessionFromWorkbook();
   await searchCurrent();
   await saveSession(session);
   return buildSessionPayload();

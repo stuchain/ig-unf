@@ -6,6 +6,14 @@ export function findFirstPendingRowIndex(rows: FollowerRow[]): number {
   return i === -1 ? rows.length : i;
 }
 
+/** Smallest index `i >= startIndex` with `pending` status, or `rows.length` if none. */
+export function findNextPendingRowIndex(rows: FollowerRow[], startIndex: number): number {
+  for (let i = Math.max(0, startIndex); i < rows.length; i++) {
+    if (rows[i].status === "pending") return i;
+  }
+  return rows.length;
+}
+
 /**
  * Point `currentIndex` at the first pending row after reloading statuses from the workbook.
  * Sets state to `completed` if every row is decided; otherwise `ready` so the user starts with Run.
@@ -54,7 +62,7 @@ export function searchCurrentForEmbedded(session: RunnerSession, nowIso = new Da
  */
 export function advanceAfterDecision(session: RunnerSession, decision: TriageDecision, nowIso = new Date().toISOString()): boolean {
   markCurrentRow(session, decision, nowIso);
-  session.currentIndex += 1;
+  session.currentIndex = findNextPendingRowIndex(session.rows, session.currentIndex + 1);
 
   if (session.currentIndex >= session.rows.length) {
     session.state = "completed";
@@ -71,7 +79,9 @@ export function rowAt(session: RunnerSession, index: number): FollowerRow | unde
 
 /** Advance without writing Excel (row left unchanged on disk). */
 export function advanceSkip(session: RunnerSession, nowIso = new Date().toISOString()): boolean {
-  session.currentIndex += 1;
+  const cur = session.rows[session.currentIndex];
+  if (cur?.status === "in_progress") cur.status = "pending";
+  session.currentIndex = findNextPendingRowIndex(session.rows, session.currentIndex + 1);
   session.updatedAt = nowIso;
 
   if (session.currentIndex >= session.rows.length) {

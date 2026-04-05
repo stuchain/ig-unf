@@ -4,6 +4,7 @@ import {
   advanceSkip,
   applyPendingCursor,
   findFirstPendingRowIndex,
+  findNextPendingRowIndex,
   searchCurrentForEmbedded
 } from "./runnerLogic";
 import type { FollowerRow, RunnerSession } from "../../shared/types";
@@ -70,6 +71,22 @@ describe("advanceAfterDecision", () => {
     expect(rows[0].status).toBe("remove");
     expect(session.state).toBe("completed");
   });
+
+  it("skips already-decided rows and lands on next pending", () => {
+    const rows: FollowerRow[] = [
+      { index: 0, sheetRow: 2, handle: "a", profileUrl: "https://www.instagram.com/a/", status: "in_progress" },
+      { index: 1, sheetRow: 3, handle: "b", profileUrl: "https://www.instagram.com/b/", status: "keep" },
+      { index: 2, sheetRow: 4, handle: "c", profileUrl: "https://www.instagram.com/c/", status: "pending" }
+    ];
+    const session = makeSession(rows);
+    session.currentIndex = 0;
+    const more = advanceAfterDecision(session, "mute");
+    expect(more).toBe(true);
+    expect(rows[0].status).toBe("mute");
+    expect(session.currentIndex).toBe(2);
+    expect(rows[2].status).toBe("in_progress");
+    expect(session.state).toBe("running");
+  });
 });
 
 describe("findFirstPendingRowIndex", () => {
@@ -113,8 +130,29 @@ describe("applyPendingCursor", () => {
   });
 });
 
+describe("findNextPendingRowIndex", () => {
+  it("returns first pending at or after startIndex", () => {
+    const rows: FollowerRow[] = [
+      { index: 0, sheetRow: 2, handle: "a", profileUrl: "", status: "keep" },
+      { index: 1, sheetRow: 3, handle: "b", profileUrl: "", status: "pending" },
+      { index: 2, sheetRow: 4, handle: "c", profileUrl: "", status: "pending" }
+    ];
+    expect(findNextPendingRowIndex(rows, 0)).toBe(1);
+    expect(findNextPendingRowIndex(rows, 1)).toBe(1);
+    expect(findNextPendingRowIndex(rows, 2)).toBe(2);
+  });
+
+  it("returns length when no pending from startIndex", () => {
+    const rows: FollowerRow[] = [
+      { index: 0, sheetRow: 2, handle: "a", profileUrl: "", status: "pending" },
+      { index: 1, sheetRow: 3, handle: "b", profileUrl: "", status: "keep" }
+    ];
+    expect(findNextPendingRowIndex(rows, 2)).toBe(2);
+  });
+});
+
 describe("advanceSkip", () => {
-  it("advances without changing prior row status", () => {
+  it("resets in_progress to pending and moves to next pending row", () => {
     const rows: FollowerRow[] = [
       { index: 0, sheetRow: 2, handle: "a", profileUrl: "https://www.instagram.com/a/", status: "in_progress" },
       { index: 1, sheetRow: 3, handle: "b", profileUrl: "https://www.instagram.com/b/", status: "pending" }
@@ -122,8 +160,23 @@ describe("advanceSkip", () => {
     const session = makeSession(rows);
     const more = advanceSkip(session);
     expect(more).toBe(true);
-    expect(rows[0].status).toBe("in_progress");
+    expect(rows[0].status).toBe("pending");
     expect(session.currentIndex).toBe(1);
     expect(rows[1].status).toBe("in_progress");
+  });
+
+  it("skips already-decided rows after skip", () => {
+    const rows: FollowerRow[] = [
+      { index: 0, sheetRow: 2, handle: "a", profileUrl: "https://www.instagram.com/a/", status: "in_progress" },
+      { index: 1, sheetRow: 3, handle: "b", profileUrl: "https://www.instagram.com/b/", status: "keep" },
+      { index: 2, sheetRow: 4, handle: "c", profileUrl: "https://www.instagram.com/c/", status: "pending" }
+    ];
+    const session = makeSession(rows);
+    session.currentIndex = 0;
+    const more = advanceSkip(session);
+    expect(more).toBe(true);
+    expect(rows[0].status).toBe("pending");
+    expect(session.currentIndex).toBe(2);
+    expect(rows[2].status).toBe("in_progress");
   });
 });

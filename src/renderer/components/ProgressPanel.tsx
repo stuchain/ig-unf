@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { useRunnerStore } from "../state/useRunnerStore";
 
 export function ProgressPanel() {
-  const { progress, session, fileWarning } = useRunnerStore();
+  const { progress, session, fileWarning, lastError } = useRunnerStore();
   const current = session?.rows[session.currentIndex];
   const elapsedMs = session ? Date.now() - new Date(session.startedAt).getTime() : 0;
   const avgMs = progress.decided > 0 ? Math.round(elapsedMs / progress.decided) : 0;
@@ -16,6 +16,13 @@ export function ProgressPanel() {
       </div>
       {fileWarning ? (
         <div className="mb-3 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200">{fileWarning}</div>
+      ) : null}
+      {lastError ? (
+        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200">
+          <span className="font-semibold">Error: </span>
+          {lastError}
+          <span className="mt-2 block text-rose-300/80">Close the workbook in Excel if it is open, then try again.</span>
+        </div>
       ) : null}
       <div className="h-4 overflow-hidden rounded-full bg-slate-800">
         <motion.div

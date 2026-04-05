@@ -9,6 +9,8 @@ interface RunnerStore {
   usernameColIndex: number;
   warnings: string[];
   fileWarning: string | undefined;
+  /** Last IPC failure (e.g. Excel locked or write error); cleared on success. */
+  lastError: string | undefined;
   session: RunnerSession | null;
   progress: ProgressSummary;
   loading: boolean;
@@ -32,11 +34,16 @@ function ipc(): Window["igUnfAPI"] | null {
   return typeof window !== "undefined" && window.igUnfAPI ? window.igUnfAPI : null;
 }
 
+function errMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 function applyPayload(set: (partial: Partial<RunnerStore>) => void, payload: SessionPayload): void {
   set({
     session: payload.session,
     progress: payload.progress,
     fileWarning: payload.fileWarning,
+    lastError: undefined,
     ...(payload.session?.browser ? { browser: payload.session.browser } : {})
   });
 }
@@ -49,6 +56,7 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
   usernameColIndex: 0,
   warnings: [],
   fileWarning: undefined,
+  lastError: undefined,
   session: null,
   progress: emptyProgress,
   loading: false,
@@ -63,6 +71,8 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
         if (!bridge) return;
         const payload = await bridge.setSessionBrowser(browser);
         applyPayload(set, payload);
+      } catch (e) {
+        set({ lastError: errMessage(e) });
       } finally {
         set({ loading: false });
       }
@@ -94,8 +104,11 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
         session: result.session,
         progress: result.progress,
         warnings: result.warnings,
-        fileWarning: undefined
+        fileWarning: undefined,
+        lastError: undefined
       });
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     } finally {
       set({ loading: false });
     }
@@ -107,6 +120,8 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       if (!bridge) return;
       const payload = await bridge.run();
       applyPayload(set, payload);
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     } finally {
       set({ loading: false });
     }
@@ -118,6 +133,8 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       if (!bridge) return;
       const payload = await bridge.decision(kind);
       applyPayload(set, payload);
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     } finally {
       set({ loading: false });
     }
@@ -129,6 +146,8 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       if (!bridge) return;
       const payload = await bridge.skip();
       applyPayload(set, payload);
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     } finally {
       set({ loading: false });
     }
@@ -146,6 +165,8 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       if (!bridge) return;
       const payload = await bridge.resume();
       applyPayload(set, payload);
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     } finally {
       set({ loading: false });
     }
@@ -158,6 +179,7 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       session: payload.session,
       progress: payload.progress,
       fileWarning: undefined,
+      lastError: undefined,
       xlsxPath: "",
       sheetName: "",
       headers: [],
@@ -170,14 +192,18 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
       console.warn("ig-unf: open this app with Electron (npm run dev). Vite in a normal browser has no file/IPC access.");
       return;
     }
-    const payload = await bridge.getSession();
-    applyPayload(set, payload);
-    if (payload.session?.xlsxPath) {
-      set({
-        xlsxPath: payload.session.xlsxPath,
-        sheetName: payload.session.sheetName,
-        usernameColIndex: payload.session.usernameColIndex
-      });
+    try {
+      const payload = await bridge.getSession();
+      applyPayload(set, payload);
+      if (payload.session?.xlsxPath) {
+        set({
+          xlsxPath: payload.session.xlsxPath,
+          sheetName: payload.session.sheetName,
+          usernameColIndex: payload.session.usernameColIndex
+        });
+      }
+    } catch (e) {
+      set({ lastError: errMessage(e) });
     }
   },
   exportHistory: async () => {

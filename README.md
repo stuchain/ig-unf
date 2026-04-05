@@ -43,7 +43,13 @@ If `TriageStatus` is missing, it is added on the first decision.
 
 ## Session / resume
 
-Progress is stored in the app user data folder as JSON. On each launch (and each time you press **Run**), the workbook is re-read: rows that already have **any non-empty** value in **`TriageStatus`** are skipped (`keep` / `remove` / `mute`, or any other text you typed). The queue starts at the **first row with an empty** `TriageStatus` cell.
+Progress is stored in the app user data folder as JSON. On each launch (and each time you press **Run** or **Resume**), the workbook is re-read.
+
+**Skip / percent complete** use only the **triage column** text (header can be **TriageStatus**, **Decision**, **Review**, **Choice**, or **Action**): `keep` / `remove` / `mute`, or any other non-empty note (`prior`). Rows with an **empty** triage cell stay **pending** even if the row is colored—progress does **not** infer decisions from fill alone.
+
+The queue jumps to the **first row whose triage cell is empty**.
+
+Row background color is visual only (the whole used width of the sheet is filled when you choose Keep / Remove / Mute).
 
 If the file on disk changes size or modification time since the session started, the UI shows a warning—use **Stop** then **Restart run** if you edited rows.
 
