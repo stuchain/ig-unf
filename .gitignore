@@ -1,0 +1,70 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-electron/
+out/
+release/
+build/
+
+# Vite / tooling
+.cache/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Personal data — never commit lists of accounts or triage results
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.ods
+user-data-exports/
+fixtures/**/*.xlsx
+fixtures/**/*.csv
+
+# If someone copies Electron session/history into the repo folder by mistake
+last-session.json
+run-history.json
+*-session.json
+ig-unf-run-history.json
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa
+id_rsa.pub
+*.secret
+secrets.*
+credentials.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-*
+
+# Temp & coverage
+.tmp/
+tmp/
+temp/
+coverage/
+*.stackdump
+
+# Optional local profiles (if you ever add Playwright/puppeteer profiles here)
+.profiles/

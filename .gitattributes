@@ -1,0 +1,5 @@
+# Normalize line endings for cross-platform clones
+* text=auto eol=lf
+
+# Windows scripts keep CRLF if you prefer local tooling
+*.bat text eol=crlf
