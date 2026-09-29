@@ -41,7 +41,7 @@ export async function appendHistory(session: RunnerSession): Promise<void> {
   } catch {
     entries = [];
   }
-  entries.unshift(session);
+  entries = [session, ...entries.filter((entry) => entry.id !== session.id)];
   await fs.writeFile(filePath, JSON.stringify(entries.slice(0, 100), null, 2), "utf-8");
 }
 

@@ -65,6 +65,8 @@ tmp/
 temp/
 coverage/
 *.stackdump
+*.tmp
+ig-unf-backups/
 
 # Optional local profiles (if you ever add Playwright/puppeteer profiles here)
 .profiles/

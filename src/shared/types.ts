@@ -11,6 +11,8 @@ export interface FollowerRow {
   handle: string;
   profileUrl: string;
   status: TriageStatus;
+  decisionText?: string;
+  done?: boolean;
 }
 
 export interface FileSnapshot {
@@ -31,6 +33,7 @@ export interface RunnerSession {
   startedAt: string;
   updatedAt: string;
   state: "idle" | "ready" | "running" | "paused" | "completed" | "error";
+  backupPath?: string;
 }
 
 export interface ProgressSummary {
@@ -49,10 +52,30 @@ export interface XlsxPreview {
   sheetName: string;
   headers: string[];
   warnings: string[];
+  rows?: FollowerRow[];
+  usernameColIndex?: number;
+  backupPath?: string;
+}
+
+export interface WorkbookSelection {
+  xlsxPath: string;
+  sheetName: string;
+  usernameColIndex: number;
+}
+
+export interface ExportComparison {
+  added: FollowerRow[];
+  absent: FollowerRow[];
+  sharedCount: number;
+  carryCount: number;
+  conflictCount: number;
+  duplicateCount: number;
+  previousPath: string;
 }
 
 export interface SessionPayload {
   session: RunnerSession | null;
   progress: ProgressSummary;
   fileWarning?: string;
+  undoLabel?: string;
 }

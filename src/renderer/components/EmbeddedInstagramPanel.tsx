@@ -30,7 +30,7 @@ export function EmbeddedInstagramPanel() {
         <div className="min-w-0">
           <h2 className="truncate text-lg font-semibold">Embedded Instagram</h2>
           <p className="mt-1 truncate text-xs text-slate-400">
-            Log in once; unfollow or mute manually, then mark Keep / Remove / Mute in the app.
+            Log in once. Record decisions in the app, perform actions in Instagram, and check Done when finished.
           </p>
         </div>
         <span className="rounded-lg bg-accent/20 px-2 py-1 text-xs text-accent">{session.state}</span>

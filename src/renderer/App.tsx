@@ -8,7 +8,7 @@ import { EmbeddedInstagramPanel } from "./components/EmbeddedInstagramPanel";
 import { useRunnerStore } from "./state/useRunnerStore";
 
 export function App() {
-  const { browser, setBrowser, hydrate, loading } = useRunnerStore();
+  const { browser, session, setBrowser, hydrate, loading } = useRunnerStore();
 
   useEffect(() => {
     void hydrate();
@@ -17,16 +17,23 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (loading) return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(event.target.tagName))) return;
       const key = event.key.toLowerCase();
-      const { session, decision, skip, pause, resume } = useRunnerStore.getState();
+      const { session, decision, skip, pause, resume, undo, undoLabel } = useRunnerStore.getState();
       if (!session) return;
+      if ((event.ctrlKey || event.metaKey) && key === "z") {
+        event.preventDefault();
+        if (undoLabel) void undo();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      if (key === "u") { void resume(); return; }
+      if (session.state === "paused" || !session.rows[session.currentIndex]) return;
       if (key === "1" || key === "k") void decision("keep");
       if (key === "2" || key === "r") void decision("remove");
       if (key === "3" || key === "m") void decision("mute");
       if (key === "s") void skip();
       if (key === "p") void pause();
-      if (key === "u") void resume();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -42,6 +49,8 @@ export function App() {
         <div className="flex items-center gap-3">
           <Sparkles className="text-accent" />
           <select
+            aria-label="Browser"
+            disabled={loading}
             value={browser}
             onChange={(event) => setBrowser(event.target.value as typeof browser)}
             className="rounded-xl border border-white/20 bg-slate-900 px-3 py-2"
@@ -55,31 +64,28 @@ export function App() {
         </div>
       </header>
 
-      {browser === "embedded" ? (
+      {session ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className="space-y-4 xl:col-span-2">
-            <EmbeddedInstagramPanel />
+            {browser === "embedded" ? <EmbeddedInstagramPanel /> : <section className="glass rounded-2xl p-5">
+              <h2 className="text-lg font-semibold">External browser</h2>
+              <p className="mt-2 text-sm text-slate-400">Profiles open in your selected browser. Record decisions here, complete actions in Instagram, then check Done.</p>
+            </section>}
+            <FollowerPreviewTable />
           </div>
           <div className="space-y-4 xl:col-span-1">
             <ImportPanel />
             <RunControls />
             <ProgressPanel />
-            <FollowerPreviewTable />
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className="space-y-4 xl:col-span-2">
-            <section className="glass rounded-2xl p-5">
-              <h2 className="text-lg font-semibold">External browser</h2>
-              <p className="mt-2 text-sm text-slate-400">
-                Profiles open in your selected desktop browser when you run or advance. Complete actions there, then press Keep, Remove, or Mute here.
-              </p>
-            </section>
             <ImportPanel />
+          </div>
+          <div className="space-y-4">
             <RunControls />
-            <ProgressPanel />
-            <FollowerPreviewTable />
           </div>
         </div>
       )}

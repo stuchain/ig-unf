@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
 import ExcelJS from "exceljs";
+import { readWorkbook } from "./workbookReader";
+import { saveWorkbook } from "./workbookSafety";
 import { buildInstagramProfileUrl } from "../../shared/instagramUrl";
 import type { FileSnapshot, FollowerRow, TriageDecision, XlsxPreview } from "../../shared/types";
 
@@ -56,6 +58,30 @@ function resolveWorksheet(wb: ExcelJS.Workbook, sheetName: string): ExcelJS.Work
   return wb.worksheets[0];
 }
 
+/** Headerless exports get a header in memory, persisted with the first normal save.
+ * Every read uses this layout so preview, session row numbers, and decisions agree.
+ */
+async function readFollowerWorkbook(filePath: string, sheetName = "") {
+  const wb = await readWorkbook(filePath);
+  const ws = resolveWorksheet(wb, sheetName);
+  if (!ws) throw new Error("The workbook has no worksheets.");
+  const firstRow = ws.getRow(1);
+  const values = Array.from({ length: maxUsedColumn(ws) }, (_, i) => firstRow.getCell(i + 1).text.trim());
+  const isProfileUrl = (value: string) => /^https?:\/\/(?:www\.)?instagram\.com\/(?:_u\/)?[\w.]+\/?(?:[?#].*)?$/i.test(value);
+  const hasHeader = values.some((value) => /^(username|user|handle|instagramusername|instagramurl|profileurl)$/.test(normalizeHeaderKey(value)));
+  const addedHeaders = !hasHeader && values.some((value) => isProfileUrl(value) || /^@[\w.]+$/.test(value));
+  if (addedHeaders) {
+    const profileHandles = values.filter(isProfileUrl).map((value) => buildInstagramProfileUrl(value));
+    const headers = values.map((value, i) => {
+      if (isProfileUrl(value)) return "Instagram URL";
+      if (/^@[\w.]+$/.test(value) || (value && profileHandles.includes(buildInstagramProfileUrl(value)))) return "Username";
+      return `Column ${i + 1}`;
+    });
+    ws.spliceRows(1, 0, headers);
+  }
+  return { wb, ws, addedHeaders };
+}
+
 /** Rightmost column that has any cell data on the sheet (covers wide tables beyond sparse headers). */
 function getSheetPaintColumnCount(ws: ExcelJS.Worksheet): number {
   const raw = ws.dimensions.right;
@@ -75,12 +101,27 @@ function getSheetLastDataRowNumber(ws: ExcelJS.Worksheet): number {
 function findTriageColumn(ws: ExcelJS.Worksheet): number | null {
   let found: number | null = null;
   ws.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    const key = normalizeHeaderKey(String(cell.value ?? ""));
+    const key = normalizeHeaderKey(cell.text);
     if (TRIAGE_HEADER_KEYS.has(key)) {
       found = colNumber;
     }
   });
   return found;
+}
+
+function findDoneColumn(ws: ExcelJS.Worksheet): number | null {
+  let found: number | null = null;
+  ws.getRow(1).eachCell((cell, col) => {
+    if (["done", "completed", "actiondone"].includes(normalizeHeaderKey(cell.text))) found = col;
+  });
+  return found;
+}
+
+function readStatus(text: string): FollowerRow["status"] {
+  const value = text.trim().toLowerCase();
+  if (value === "unfollow") return "remove";
+  if (value === "keep" || value === "remove" || value === "mute") return value;
+  return value ? "prior" : "pending";
 }
 
 function applyFill(cell: ExcelJS.Cell, argb: string): void {
@@ -136,7 +177,7 @@ function stripSheetFillOverrides(ws: ExcelJS.Worksheet, lastCol: number, clearDa
 }
 
 function argbForTriageCellText(triageText: string): string {
-  const t = triageText.trim().toLowerCase();
+  const t = readStatus(triageText);
   if (t === "keep" || t === "remove" || t === "mute") return FILL[t];
   return FILL_WHITE;
 }
@@ -150,9 +191,7 @@ export async function syncAllRowFillsFromTriageStatus(
   sheetName: string,
   usernameColIndex: number
 ): Promise<void> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(filePath);
-  const ws = resolveWorksheet(wb, sheetName);
+  const { wb, ws } = await readFollowerWorkbook(filePath, sheetName);
   if (!ws) {
     throw new Error("Worksheet not found.");
   }
@@ -179,21 +218,20 @@ export async function syncAllRowFillsFromTriageStatus(
     paintRowCellsThroughColumn(row, lastCol, argb);
   }
 
-  await wb.xlsx.writeFile(filePath);
+  await saveWorkbook(wb, filePath);
 }
 
 /**
  * Reads workbook metadata and headers from the first sheet (row 1 = headers).
  */
 export async function parseXlsxPreview(filePath: string): Promise<XlsxPreview> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(filePath);
-  const ws = wb.worksheets[0];
+  const { ws, addedHeaders } = await readFollowerWorkbook(filePath);
   if (!ws) {
     throw new Error("The workbook has no worksheets.");
   }
 
   const warnings: string[] = [];
+  if (addedHeaders) warnings.push("This file has no header row. All profiles are included; column headers will be added when the workbook is saved.");
   const colCount = Math.max(maxUsedColumn(ws), 1);
   const headers: string[] = [];
   for (let c = 1; c <= colCount; c++) {
@@ -218,16 +256,16 @@ export async function parseXlsxPreview(filePath: string): Promise<XlsxPreview> {
  * `usernameColIndex` is 0-based against `headers` / Excel column order starting at A=0.
  */
 export async function loadFollowerRows(filePath: string, sheetName: string, usernameColIndex: number): Promise<{ rows: FollowerRow[]; warnings: string[] }> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(filePath);
-  const ws = resolveWorksheet(wb, sheetName);
+  const { ws } = await readFollowerWorkbook(filePath, sheetName);
   if (!ws) {
     throw new Error("Worksheet not found.");
   }
 
   const warnings: string[] = [];
   const excelCol = usernameColIndex + 1;
+  if (!Number.isInteger(usernameColIndex) || usernameColIndex < 0 || excelCol > maxUsedColumn(ws)) throw new Error("Select a valid username column.");
   const triageCol = findTriageColumn(ws);
+  const doneCol = findDoneColumn(ws);
   const rows: FollowerRow[] = [];
   let index = 0;
 
@@ -236,18 +274,9 @@ export async function loadFollowerRows(filePath: string, sheetName: string, user
     const raw = row.getCell(excelCol).text?.trim() ?? "";
     if (!raw) return;
 
-    let status: FollowerRow["status"] = "pending";
-    if (triageCol) {
-      const triageText = row.getCell(triageCol).text?.trim() ?? "";
-      if (triageText) {
-        const t = triageText.toLowerCase();
-        if (t === "keep" || t === "remove" || t === "mute") {
-          status = t;
-        } else {
-          status = "prior";
-        }
-      }
-    }
+    const decisionText = triageCol ? row.getCell(triageCol).text.trim() : "";
+    const status = readStatus(decisionText);
+    const done = Boolean(doneCol && /^(true|yes|1|done|completed|✓|✔)$/i.test(row.getCell(doneCol).text.trim()));
 
     const profileUrl = buildInstagramProfileUrl(raw);
     rows.push({
@@ -255,7 +284,9 @@ export async function loadFollowerRows(filePath: string, sheetName: string, user
       sheetRow: rowNumber,
       handle: raw,
       profileUrl,
-      status
+      status,
+      decisionText,
+      done
     });
   });
 
@@ -270,14 +301,14 @@ export async function loadFollowerRows(filePath: string, sheetName: string, user
  * Applies row background and TriageStatus for one sheet row, then saves the workbook in place.
  */
 export async function applyDecisionToRow(filePath: string, sheetName: string, sheetRow: number, decision: TriageDecision): Promise<void> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(filePath);
-  const ws = resolveWorksheet(wb, sheetName);
+  const { wb, ws } = await readFollowerWorkbook(filePath, sheetName);
   if (!ws) {
     throw new Error(`Worksheet not found (tried "${sheetName}").`);
   }
 
   const dataRow = ws.getRow(sheetRow);
+  if (!Number.isInteger(sheetRow) || sheetRow < 2 || sheetRow > ws.rowCount) throw new Error("Account row no longer exists.");
+  if (!(decision in FILL)) throw new Error("Invalid decision.");
   const argb = FILL[decision];
 
   const paintW = getSheetPaintColumnCount(ws);
@@ -292,10 +323,61 @@ export async function applyDecisionToRow(filePath: string, sheetName: string, sh
   paintRowCellsThroughColumn(dataRow, lastCol, argb);
 
   const statusCell = dataRow.getCell(triageCol);
+  const previousDecision = readStatus(statusCell.text);
   statusCell.value = decision;
   applyFill(statusCell, argb);
 
-  await wb.xlsx.writeFile(filePath);
+  let doneCol = findDoneColumn(ws);
+  if (!doneCol) {
+    doneCol = Math.max(lastCol, maxUsedColumn(ws)) + 1;
+    ws.getRow(1).getCell(doneCol).value = "Done";
+  }
+  // Changing the intended action requires a fresh completion confirmation.
+  if (previousDecision !== decision) dataRow.getCell(doneCol).value = false;
+  applyFill(dataRow.getCell(doneCol), argb);
+
+  await saveWorkbook(wb, filePath);
+}
+
+export async function setRowDone(filePath: string, sheetName: string, sheetRow: number, done: boolean): Promise<void> {
+  const { wb, ws } = await readFollowerWorkbook(filePath, sheetName);
+  if (!Number.isInteger(sheetRow) || sheetRow < 2 || sheetRow > ws.rowCount) throw new Error("Account row no longer exists.");
+  const triageCol = findTriageColumn(ws);
+  const status = triageCol ? readStatus(ws.getRow(sheetRow).getCell(triageCol).text) : "pending";
+  if (done && !["keep", "remove", "mute"].includes(status)) throw new Error("Choose a decision before marking it done.");
+  const existingDoneCol = findDoneColumn(ws);
+  const doneCol = existingDoneCol ?? maxUsedColumn(ws) + 1;
+  if (!existingDoneCol) ws.getRow(1).getCell(doneCol).value = "Done";
+  ws.getRow(sheetRow).getCell(doneCol).value = done;
+  await saveWorkbook(wb, filePath);
+}
+
+export async function carryDecisions(filePath: string, sheetName: string, updates: { sheetRow: number; decisionText: string }[]): Promise<void> {
+  if (!updates.length) return;
+  const { wb, ws } = await readFollowerWorkbook(filePath, sheetName);
+  const triageCol = findTriageColumn(ws) ?? maxUsedColumn(ws) + 1;
+  ws.getRow(1).getCell(triageCol).value ||= TRIAGE_STATUS_HEADER;
+  const doneCol = findDoneColumn(ws) ?? Math.max(triageCol, maxUsedColumn(ws)) + 1;
+  ws.getRow(1).getCell(doneCol).value ||= "Done";
+  const width = Math.max(doneCol, getSheetPaintColumnCount(ws));
+  for (const update of updates) {
+    const row = ws.getRow(update.sheetRow);
+    if (row.getCell(triageCol).text.trim()) continue;
+    row.getCell(triageCol).value = update.decisionText;
+    row.getCell(doneCol).value = false;
+    paintRowCellsThroughColumn(row, width, argbForTriageCellText(update.decisionText));
+  }
+  stripSheetFillOverrides(ws, width, false);
+  await saveWorkbook(wb, filePath);
+}
+
+export async function previewWorkbook(filePath: string, sheetName?: string, usernameColIndex?: number): Promise<XlsxPreview> {
+  const preview = await parseXlsxPreview(filePath);
+  const inferred = preview.headers.findIndex((header) => /^(username|user|handle|instagramusername)$/.test(normalizeHeaderKey(header)));
+  const urlColumn = preview.headers.findIndex((header) => /^(instagramurl|profileurl)$/.test(normalizeHeaderKey(header)));
+  const column = usernameColIndex ?? (inferred >= 0 ? inferred : Math.max(0, urlColumn));
+  const { rows, warnings } = await loadFollowerRows(filePath, sheetName ?? preview.sheetName, column);
+  return { ...preview, sheetName: sheetName ?? preview.sheetName, usernameColIndex: column, rows, warnings: [...preview.warnings, ...warnings] };
 }
 
 export function fileSnapshotMismatch(snapshot: FileSnapshot, current: FileSnapshot): boolean {

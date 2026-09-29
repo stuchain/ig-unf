@@ -1,12 +1,16 @@
 /// <reference types="vite/client" />
 
-import type { BrowserType, SessionPayload, TriageDecision, XlsxPreview } from "../shared/types";
+import type { BrowserType, ExportComparison, SessionPayload, TriageDecision, WorkbookSelection, XlsxPreview } from "../shared/types";
 
 export interface IgUnfAPI {
   pickXlsx: () => Promise<XlsxPreview | null>;
-  createSession: (xlsxPath: string, sheetName: string, usernameColIndex: number, browser: BrowserType) => Promise<{
-    session: import("../shared/types").RunnerSession;
-    progress: import("../shared/types").ProgressSummary;
+  previewWorkbook: (selection: WorkbookSelection) => Promise<XlsxPreview>;
+  compareExports: (previous: WorkbookSelection, current: WorkbookSelection) => Promise<ExportComparison>;
+  carryDecisions: () => Promise<XlsxPreview>;
+  selectAccount: (index: number) => Promise<SessionPayload>;
+  setDone: (index: number, done: boolean) => Promise<SessionPayload>;
+  undo: () => Promise<SessionPayload>;
+  createSession: (xlsxPath: string, sheetName: string, usernameColIndex: number, browser: BrowserType) => Promise<SessionPayload & {
     warnings: string[];
   }>;
   getSession: () => Promise<SessionPayload>;

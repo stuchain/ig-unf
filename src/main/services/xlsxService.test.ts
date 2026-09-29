@@ -4,6 +4,8 @@ import ExcelJS from "exceljs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import JSZip from "jszip";
+import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
 import { applyDecisionToRow, loadFollowerRows, parseXlsxPreview, syncAllRowFillsFromTriageStatus } from "./xlsxService";
 
 function patternArgb(fill: ExcelJS.Cell["fill"]): string | undefined {
@@ -12,6 +14,75 @@ function patternArgb(fill: ExcelJS.Cell["fill"]): string | undefined {
 }
 
 describe("xlsxService integration", () => {
+  it.each(["x", "sheet"])("reads %s-prefixed Excel XML and absolute table targets, then saves decisions", async (prefix) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-prefix-"));
+    try {
+      const filePath = path.join(dir, "export.xlsx");
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Following");
+      ws.addTable({
+        name: "Following", ref: "A1", headerRow: true,
+        columns: [{ name: "Username" }, { name: "Note" }, { name: "Action" }],
+        rows: [["alpha", "literal <x:v> & café", ""], ["beta", "second", "mute"]]
+      });
+      const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+      const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+      for (const entry of Object.values(zip.files)) {
+        if (entry.dir || !entry.name.endsWith(".xml")) continue;
+        const document = new DOMParser().parseFromString(await entry.async("string"), "application/xml");
+        for (const element of Array.from(document.getElementsByTagNameNS(ns, "*"))) {
+          const replacement = document.createElementNS(ns, `${prefix}:${element.localName}`);
+          for (const attr of Array.from(element.attributes)) replacement.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+          while (element.firstChild) replacement.appendChild(element.firstChild);
+          element.parentNode!.replaceChild(replacement, element);
+        }
+        zip.file(entry.name, new XMLSerializer().serializeToString(document));
+      }
+      const relPath = "xl/worksheets/_rels/sheet1.xml.rels";
+      zip.file(relPath, "\uFEFF" + (await zip.file(relPath)!.async("string")).replace('../tables/table1.xml', '/xl/tables/table1.xml'));
+      await fs.writeFile(filePath, await zip.generateAsync({ type: "nodebuffer" }));
+      const before = await fs.readFile(filePath);
+      const preview = await parseXlsxPreview(filePath);
+      expect(preview.headers).toEqual(["Username", "Note", "Action"]);
+      const { rows } = await loadFollowerRows(filePath, preview.sheetName, 0);
+      expect(rows.map((row) => row.status)).toEqual(["pending", "mute"]);
+      expect(await fs.readFile(filePath)).toEqual(before);
+      await applyDecisionToRow(filePath, preview.sheetName, rows[0].sheetRow, "keep");
+      const saved = new ExcelJS.Workbook();
+      await saved.xlsx.readFile(filePath);
+      expect(saved.worksheets[0].getCell("B2").text).toBe("literal <x:v> & café");
+      expect((await loadFollowerRows(filePath, preview.sheetName, 0)).rows.map((row) => row.status)).toEqual(["keep", "mute"]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("includes the first profile in headerless exports and keeps row mapping after saving", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-headerless-"));
+    try {
+      const filePath = path.join(dir, "export.xlsx");
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Following");
+      ws.addRow(["alpha", "https://www.instagram.com/_u/alpha", new Date("2026-09-01T00:00:00Z")]);
+      ws.addRow(["beta", "https://www.instagram.com/_u/beta", new Date("2026-09-02T00:00:00Z")]);
+      await wb.xlsx.writeFile(filePath);
+      const before = await fs.readFile(filePath);
+      const preview = await parseXlsxPreview(filePath);
+      expect(preview.headers).toEqual(["Username", "Instagram URL", "Column 3"]);
+      expect(preview.warnings[0]).toContain("no header row");
+      const initial = await loadFollowerRows(filePath, preview.sheetName, 0);
+      expect(initial.rows.map((r) => [r.handle, r.sheetRow])).toEqual([["alpha", 2], ["beta", 3]]);
+      expect(await fs.readFile(filePath)).toEqual(before);
+      await syncAllRowFillsFromTriageStatus(filePath, preview.sheetName, 0);
+      for (const row of initial.rows) await applyDecisionToRow(filePath, preview.sheetName, row.sheetRow, row.index === 0 ? "keep" : "remove");
+      const reloaded = await loadFollowerRows(filePath, preview.sheetName, 0);
+      expect(reloaded.rows.map((r) => [r.handle, r.sheetRow, r.status])).toEqual([["alpha", 2, "keep"], ["beta", 3, "remove"]]);
+      expect((await parseXlsxPreview(filePath)).warnings).toEqual([]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("round-trips preview, rows, and row coloring", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
     const filePath = path.join(dir, "t.xlsx");

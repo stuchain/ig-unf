@@ -24,12 +24,24 @@ Wait for the **Electron** window (the UI is not meant to be opened in Chrome at 
 
 ## Workflow
 
-1. Click **Select .xlsx** and choose a workbook (first sheet is used; row 1 = headers).
-2. Pick the column that contains usernames (`@handle`, bare handle, or an `instagram.com` URL).
+1. Click **Select .xlsx** and choose a workbook (first sheet is used). Excel exports with XML namespace prefixes are supported. Headerless lists with Instagram profile links or @handles are detected automatically, so the first account is included. Headers are added when the app first saves the workbook.
+2. Check the account count, sample profiles, and existing decisions. The username column is detected automatically; you can change it (`@handle`, bare handle, or an `instagram.com` URL). Previewing and starting a run do not modify the workbook.
 3. Choose **Embedded** or an external browser (Chrome, Brave, Firefox, Edge).
 4. Click **Run** (or **Restart run** to clear the saved session and start over).
-5. For each profile: act in Instagram as you like, then press **Keep**, **Remove**, or **Mute** (or **Skip** to advance without coloring the row).
-6. The same `.xlsx` file is updated immediately after each decision.
+5. For each profile, press **Keep**, **Remove**, or **Mute** to record a decision (or **Skip** to advance). After performing the action in Instagram, check **Done** in the account list. Changing a decision resets its completion flag.
+6. The same `.xlsx` file is updated immediately after each decision or completion change. Before the first edit in each app launch, an exact backup is created in `ig-unf-backups` beside the workbook. Its path appears in the app. Saves replace the workbook only after writing a complete temporary file.
+
+## Undo, search, and revisiting accounts
+
+**Undo last change** (or **Ctrl/Cmd+Z**) restores the workbook and review position before your last decision or completion change. This is one-level undo, available until you stop, restart the run, or close the app. It does not undo actions performed on Instagram. Undo refuses to overwrite outside edits; backups remain available after closing the app.
+
+Search the full account list by username or profile URL. Filter by decision, undecided accounts, completed accounts, or actions still to complete. Use pagination to reach every account. Clicking a username opens that profile for review without clearing its existing decision. Repeating the same decision preserves Done; choosing a different one clears Done.
+
+## Compare successive exports
+
+Before starting a run, select your **current** export, then choose **Compare with previous export** and select the older workbook. Verify the username column for each. The comparison lists new accounts, accounts absent from the current export, and accounts in both lists. Absence alone does not confirm an unfollow.
+
+**Carry decisions** copies earlier decisions (including custom notes) only into blank decision cells in the current workbook. Matching uses normalized Instagram profile identity, so row order and username capitalization do not matter. Existing decisions in the current file are preserved, conflicts are counted, and duplicate account identities are excluded from carry-forward. Done is reset for carried decisions so completion can be verified again. The older workbook is never modified. If either workbook changes after comparison, compare again before applying.
 
 ## Excel output
 
@@ -41,9 +53,11 @@ Wait for the **Electron** window (the UI is not meant to be opened in Chrome at 
 
 If `TriageStatus` is missing, it is added on the first decision.
 
+An existing `Action`, `Decision`, `Review`, or `Choice` column is reused. `unfollow` is recognized as `remove`. A separate `Done` column stores completion as a boolean; existing `Done`, `Completed`, or `ActionDone` columns are reused, with `yes`, `true`, `1`, `done`, `completed`, and checkmarks recognized as completed.
+
 ## Session / resume
 
-Progress is stored in the app user data folder as JSON. On each launch (and each time you press **Run** or **Resume**), the workbook is re-read.
+Progress is stored in the app user data folder as JSON. On launch or **Restart run**, the workbook is re-read. **Resume** continues the selected account, including a previously decided account you are revisiting.
 
 **Skip / percent complete** use only the **triage column** text (header can be **TriageStatus**, **Decision**, **Review**, **Choice**, or **Action**): `keep` / `remove` / `mute`, or any other non-empty note (`prior`). Rows with an **empty** triage cell stay **pending** even if the row is colored—progress does **not** infer decisions from fill alone.
 
@@ -51,7 +65,7 @@ The queue jumps to the **first row whose triage cell is empty**.
 
 Row background color is visual only (the whole used width of the sheet is filled when you choose Keep / Remove / Mute).
 
-If the file on disk changes size or modification time since the session started, the UI shows a warning—use **Stop** then **Restart run** if you edited rows.
+If the file on disk changes size or modification time since the session started, the app blocks further edits—use **Stop** then **Run** to reload it. Undo also checks the workbook content before restoring.
 
 ## Keyboard shortcuts
 

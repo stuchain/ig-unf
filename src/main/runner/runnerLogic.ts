@@ -50,7 +50,7 @@ export function searchCurrentForEmbedded(session: RunnerSession, nowIso = new Da
     return false;
   }
 
-  row.status = "in_progress";
+  if (row.status === "pending") row.status = "in_progress";
   session.state = "running";
   session.updatedAt = nowIso;
   return true;
@@ -61,6 +61,11 @@ export function searchCurrentForEmbedded(session: RunnerSession, nowIso = new Da
  * Returns true if another row remains to show.
  */
 export function advanceAfterDecision(session: RunnerSession, decision: TriageDecision, nowIso = new Date().toISOString()): boolean {
+  const row = session.rows[session.currentIndex];
+  if (row) {
+    if (row.status !== decision) row.done = false;
+    row.decisionText = decision;
+  }
   markCurrentRow(session, decision, nowIso);
   session.currentIndex = findNextPendingRowIndex(session.rows, session.currentIndex + 1);
 
@@ -90,4 +95,12 @@ export function advanceSkip(session: RunnerSession, nowIso = new Date().toISOStr
   }
 
   return searchCurrentForEmbedded(session, nowIso);
+}
+
+export function selectAccount(session: RunnerSession, index: number): void {
+  if (!Number.isInteger(index) || !session.rows[index]) throw new Error("Account not found.");
+  const previous = session.rows[session.currentIndex];
+  if (previous?.status === "in_progress") previous.status = "pending";
+  session.currentIndex = index;
+  searchCurrentForEmbedded(session);
 }
