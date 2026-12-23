@@ -8,7 +8,7 @@ export function emptyLibrary(): Library {
 }
 
 /** Safe for usernames such as "constructor" that every object also has as a property. */
-export function findAccount(library: Library, username: string): Account | undefined {
+export function findAccount(library: Pick<Library, "accounts">, username: string): Account | undefined {
   return Object.hasOwn(library.accounts, username) ? library.accounts[username] : undefined;
 }
 

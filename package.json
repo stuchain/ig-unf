@@ -1,12 +1,12 @@
 {
   "name": "ig-unf",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
     "start": "npm run build && electron .",
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build:screens && npm run build:main",
+    "build": "npm run build:screens && npm run build:main && npm run build:claude",
     "build:screens": "vite build",
     "build:main": "node -e \"fs.rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
     "typecheck": "tsc --noEmit",
@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:app": "npm run build && playwright test",
     "check": "npm run typecheck && npm test && npm run test:app",
-    "installer": "npm run build && electron-builder --publish never"
+    "installer": "npm run build && electron-builder --publish never",
+    "build:claude": "vite build --config vite.mcp.config.mts"
   },
   "keywords": [],
   "author": "Stelios",
@@ -29,6 +30,8 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -49,6 +52,7 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.3",
     "vitest": "^4.1.2",
+    "zod": "^4.6.7",
     "zustand": "^5.0.12"
   },
   "overrides": {
@@ -64,6 +68,7 @@
     "files": [
       "dist/**",
       "dist-electron/**",
+      "dist-mcp/**",
       "package.json"
     ],
     "directories": {

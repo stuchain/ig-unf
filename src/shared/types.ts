@@ -88,6 +88,13 @@ export interface AppState {
   earlierWorkbook?: string;
 }
 
+/** A decision Claude proposed. It has no effect until you approve it. */
+export interface Suggestion {
+  username: string;
+  decision: Decision;
+  reason: string;
+}
+
 export interface AccountChange {
   account: Account;
   undoLabel?: string;

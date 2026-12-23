@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, EyeOff, SkipForward, UserCheck, UserMinus, VolumeX } from "lucide-react";
-import { accountsToDo, filterAccounts, isUnavailable, type DecisionFilter, type SortOrder } from "../../shared/lists";
+import { accountsToDo, filterAccounts, isUnavailable, openSuggestions, type DecisionFilter, type SortOrder } from "../../shared/lists";
 import { isDeletedAccount, profileUrl } from "../../shared/instagram";
 import type { Account } from "../../shared/types";
 import { listTitle, useStore } from "../state/useStore";
@@ -73,7 +73,8 @@ function QueueList() {
 }
 
 function AccountBar({ account }: { account: Account }) {
-  const { queue, busy, confirming, browser, decide, finish, skip, setDone, setUnavailable, openProfile } = useStore();
+  const { queue, busy, confirming, browser, decide, finish, skip, setDone, setUnavailable, openProfile, acceptSuggestion } = useStore();
+  const suggestion = openSuggestions(useStore((s) => s.suggestions), { [account.username]: account }).find((s) => s.username === account.username);
   const removeLabel = account.pending ? "Cancel request" : "Unfollow";
   const facts = [
     account.following ? (account.followedAt ? `Followed ${formatDate(account.followedAt)}` : "You follow them") : "",
@@ -104,8 +105,12 @@ function AccountBar({ account }: { account: Account }) {
       </div>
     </div>
     {queue === "todo" ? <p className="mt-2 text-sm text-slate-300">To do on Instagram: <b>{decisionLabel(account)}</b>. The app doesn't click anything there for you.</p> : null}
+    {suggestion && queue !== "todo" ? <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-sm">
+      <p className="min-w-0 flex-1"><b>Claude suggests: {decisionLabel({ ...account, decision: suggestion.decision })}.</b> {suggestion.reason}</p>
+      <Button look="primary" disabled={busy} onClick={() => void acceptSuggestion()}><Check size={16} />Approve <Key>A</Key></Button>
+    </div> : null}
     {confirming === account.username ? <p role="alert" className="mt-2 text-sm text-amber-200">
-      This is a {account.closeFriend ? "close friend" : "favourite"}. Press {removeLabel} again if you are sure.
+      This is a {account.closeFriend ? "close friend" : "favourite"}. Press {suggestion?.decision === "remove" ? `${removeLabel} or Approve` : removeLabel} again if you are sure.
     </p> : null}
     {queue === "unavailable" ? <p className="mt-2 text-sm text-slate-300">
       {isDeletedAccount(account.username) ? "Instagram lists this account as deleted." : "Instagram didn't show this profile. It may be deleted, deactivated or suspended, or it blocked you."}

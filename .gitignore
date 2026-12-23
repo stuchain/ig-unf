@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-electron/
+dist-mcp/
 out/
 release/
 build/

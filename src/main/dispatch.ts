@@ -15,7 +15,8 @@ export async function dispatch(service: Api, method: unknown, args: unknown): Pr
 const METHODS: Record<keyof Api, true> = {
   getState: true, pickExport: true, previewExport: true, confirmImport: true, getDownloadOffer: true, dismissDownload: true,
   decide: true, setDone: true, setUnavailable: true, undo: true, openProfile: true, openExportPage: true, updateSettings: true,
-  pickWorkbook: true, openEarlierWorkbook: true, chooseWorkbookColumn: true, applyWorkbook: true, exportWorkbook: true
+  pickWorkbook: true, openEarlierWorkbook: true, chooseWorkbookColumn: true, applyWorkbook: true, exportWorkbook: true,
+  getSuggestions: true, clearSuggestions: true, connectClaude: true
 };
 function isApiMethod(name: string): name is keyof Api {
   return Object.hasOwn(METHODS, name);

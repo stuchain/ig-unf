@@ -1,10 +1,10 @@
 import { create } from "zustand";
-import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, WorkbookPreview } from "../../shared/types";
+import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
-export type Queue = ListId | "todo";
+export type Queue = ListId | "todo" | "suggested";
 /** After this many unavailable profiles in a row, the cause may be Instagram limiting you rather than the profiles. */
 const MAX_UNAVAILABLE_IN_ROW = 3;
 
@@ -38,6 +38,7 @@ interface Store {
   /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
   trusted: ReadonlySet<string>;
 
+  suggestions: Suggestion[];
   offer: DownloadOffer | null;
   exportPreview: ExportPreview | null;
   workbookPreview: WorkbookPreview | null;
@@ -70,6 +71,10 @@ interface Store {
   chooseWorkbookColumn(column: number): Promise<void>;
   applyWorkbook(): Promise<void>;
   exportWorkbook(): Promise<void>;
+  loadSuggestions(): Promise<void>;
+  acceptSuggestion(): Promise<void>;
+  clearSuggestions(): Promise<void>;
+  connectClaude(): Promise<void>;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -97,6 +102,7 @@ export const useStore = create<Store>((set, get) => {
     if (!account) return false;
     if (queue === "unavailable") return isUnavailable(account);
     if (isUnavailable(account)) return false;
+    if (queue === "suggested") return openSuggestions(get().suggestions, { [username]: account }).some((s) => s.username === username);
     return queue === "todo" ? accountsToDo([account]).length > 0 : !account.decision;
   };
   const moveTo = (username: string | null) => {
@@ -113,7 +119,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
-    current: null, skipped: new Set(), confirming: null, unavailableInRow: 0, trusted: new Set(), offer: null, exportPreview: null, workbookPreview: null,
+    current: null, skipped: new Set(), confirming: null, unavailableInRow: 0, trusted: new Set(), suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => { applyState(await api.getState()); set({ ready: true }); }),
     show: (view) => set({ view }),
@@ -122,10 +128,12 @@ export const useStore = create<Store>((set, get) => {
     openQueue(queue) {
       const { accounts, lastImport, sort } = get();
       const all = Object.values(accounts);
-      const members = queue === "todo" ? accountsToDo(all) : accountsInList(queue, all, lastImport);
+      const members = queue === "todo" ? accountsToDo(all)
+        : queue === "suggested" ? openSuggestions(get().suggestions, accounts).map((s) => accounts[s.username])
+        : accountsInList(queue, all, lastImport);
       set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null, unavailableInRow: 0 });
       advance();
-      if (queue !== "todo" && queue !== get().lastList) {
+      if (queue !== "todo" && queue !== "suggested" && queue !== get().lastList) {
         set({ lastList: queue });
         void api.updateSettings({ lastList: queue }).catch((error) => set({ error: messageOf(error) }));
       }
@@ -241,8 +249,24 @@ export const useStore = create<Store>((set, get) => {
       applyState(await api.applyWorkbook(preview.id));
       set({ notice: `${preview.decisions - preview.alreadyDecided} decisions brought in from ${preview.fileName}.` });
     }),
-    exportWorkbook: () => run(async () => { const file = await api.exportWorkbook(); if (file) set({ notice: `Saved to ${file}` }); })
+    exportWorkbook: () => run(async () => { const file = await api.exportWorkbook(); if (file) set({ notice: `Saved to ${file}` }); }),
+
+    async loadSuggestions() {
+      // Runs in the background, like looking for downloads.
+      const suggestions = await api.getSuggestions().catch(() => null);
+      if (suggestions && JSON.stringify(suggestions) !== JSON.stringify(get().suggestions)) set({ suggestions });
+    },
+    async acceptSuggestion() {
+      const { current, suggestions, accounts } = get();
+      const suggestion = openSuggestions(suggestions, accounts).find((s) => s.username === current);
+      if (suggestion) await get().decide(suggestion.decision);
+    },
+    clearSuggestions: () => run(async () => { await api.clearSuggestions(); set({ suggestions: [] }); }),
+    connectClaude: () => run(async () => {
+      const file = await api.connectClaude();
+      set({ notice: `Claude should now ask you to install ig-unf. If it doesn't, open the Claude app and drag this file into its window: ${file}` });
+    })
   };
 });
 
-export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : LISTS.find((list) => list.id === queue)!.title);
+export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : queue === "suggested" ? "Suggested by Claude" : LISTS.find((list) => list.id === queue)!.title);

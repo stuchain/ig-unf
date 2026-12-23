@@ -28,11 +28,18 @@ Next time, import a new export. Decisions are kept, changes since the last expor
 | `R` or `2` | Unfollow, or cancel a pending request |
 | `M` or `3` | Mute |
 | `S` | Skip |
+| `A` | Approve what Claude suggests |
 | `X` | The profile is not available |
 | `D` | Done (in the to-do list) |
 | `Ctrl/Cmd+Z` | Undo. Only changes the app, not Instagram |
 
 Keys also work when the Instagram side is focused, except while you type there.
+
+### Suggestions from Claude
+
+If you have the Claude desktop app, press **Connect Claude** at the bottom of the Lists screen and accept the installation in Claude. Then ask Claude something like "Look at who doesn't follow me back in ig-unf and suggest who to unfollow". Its suggestions appear in ig-unf under **Suggested by Claude**, each with a reason, and nothing is decided until you approve it.
+
+Claude can only read your lists and leave suggestions. It can't decide for you or touch Instagram. It sees usernames, dates, your decisions and notes, not the profiles themselves, so its reasons are often guesses from a name. To disconnect, remove ig-unf under Settings > Extensions in Claude. After updating ig-unf, press **Connect Claude** again.
 
 ### Coming from version 0.1 (Excel)
 
@@ -46,7 +53,9 @@ Import your Instagram export, then press **Use the file from the previous versio
 
 ## Your data
 
-Everything stays on your computer in the app's data folder (`%APPDATA%\ig-unf` on Windows, `~/Library/Application Support/ig-unf` on a Mac): `library.json` holds your lists and decisions, and `backups` holds a copy from before each of your last 10 imports. The Instagram login of the built-in view is stored there too.
+Unless you connect Claude, everything stays on your computer. If you do, what Claude reads (usernames, dates, decisions, notes) is sent to Claude. Suggestions wait in `.ig-unf` in your home folder.
+
+Your data is in the app's data folder (`%APPDATA%\ig-unf` on Windows, `~/Library/Application Support/ig-unf` on a Mac): `library.json` holds your lists and decisions, and `backups` holds a copy from before each of your last 10 imports. The Instagram login of the built-in view is stored there too.
 
 Never commit exports, spreadsheets or `library.json`. `.gitignore` covers them. Tests use made-up accounts.
 
@@ -65,6 +74,7 @@ npm run installer   build an installer for this computer into release/
 | `src/shared` | Rules without files or screens: types, lists, choosing the next account, merging an export. Start here. |
 | `src/shared/api.ts` | The one definition of what the window can ask the main process. |
 | `src/main` | `appService.ts` carries out those requests. `export/` reads Instagram exports, `excel/` reads and writes workbooks, `library/` saves data. No Electron here, so all of it can be tested directly. |
+| `src/mcp` | The Claude connection: a small program that Claude runs. It reads the library and writes suggestions, nothing else. |
 | `electron` | The window, the safety limits of the Instagram view, and the bridge between the two sides. |
 | `src/renderer` | The screens. `state/useStore.ts` holds what they show. |
 

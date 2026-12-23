@@ -4,18 +4,26 @@ import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, WorkbookPreview } from "../shared/types";
+import { openSuggestions } from "../shared/lists";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
+import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
 import { readDecisions, type WorkbookContent, type WorkbookRow } from "./excel/readDecisions";
 import { writeWorkbook } from "./excel/writeWorkbook";
 import { readExport } from "./export/readExport";
 import { LibraryStore } from "./library/libraryStore";
+import { readSuggestions, writeSuggestions } from "./library/suggestions";
 
 /** The parts that need Electron, so the rest can be tested without it. */
 export interface Platform {
   dataFolder: string;
   downloadsFolder: string;
+  suggestionsFile: string;
+  /** The packed Claude connection (dist-mcp/server.js). */
+  claudeServerFile: string;
+  version: string;
+  openFile(file: string): Promise<void>;
   pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
   openDefaultBrowser(url: string): Promise<void>;
@@ -176,6 +184,24 @@ export class AppService implements Api {
     const file = await this.platform.pickSavePath(`instagram-decisions-${new Date().toISOString().slice(0, 10)}.xlsx`);
     if (file) await writeWorkbook(file, Object.values(this.library.accounts));
     return file;
+  }
+
+  // Claude
+
+  async getSuggestions(): Promise<Suggestion[]> {
+    return openSuggestions(await readSuggestions(this.platform.suggestionsFile), this.library.accounts);
+  }
+
+  async clearSuggestions(): Promise<void> {
+    await writeSuggestions(this.platform.suggestionsFile, []);
+  }
+
+  async connectClaude(): Promise<string> {
+    const { claudeServerFile, dataFolder, suggestionsFile, version } = this.platform;
+    const target = path.join(path.dirname(suggestionsFile), "ig-unf.mcpb");
+    await writeClaudeExtension(target, { serverFile: claudeServerFile, dataFolder, suggestionsFile, version });
+    await this.platform.openFile(target);
+    return target;
   }
 
   private async previewWorkbook(filePath: string, column?: number): Promise<WorkbookPreview> {

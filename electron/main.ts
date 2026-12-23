@@ -2,6 +2,7 @@ import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { AppService } from "../src/main/appService";
 import { dispatch } from "../src/main/dispatch";
+import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
 import { setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
 
@@ -32,6 +33,13 @@ async function start(): Promise<void> {
   const service = await AppService.start({
     dataFolder: app.getPath("userData"),
     downloadsFolder,
+    suggestionsFile: (!app.isPackaged && process.env.IG_UNF_SUGGESTIONS) || defaultSuggestionsFile(),
+    claudeServerFile: path.join(__dirname, "..", "..", "dist-mcp", "server.js"),
+    version: app.getVersion(),
+    async openFile(file) {
+      // An empty answer means it opened. Otherwise show the file, so it can be dragged into Claude.
+      if (await shell.openPath(file)) shell.showItemInFolder(file);
+    },
     openDefaultBrowser: (url) => shell.openExternal(url),
     async pickFile({ title, name, extension }) {
       const result = await dialog.showOpenDialog({ title, filters: [{ name, extensions: [extension] }], properties: ["openFile"] });

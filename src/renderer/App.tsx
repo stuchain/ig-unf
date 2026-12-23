@@ -11,10 +11,10 @@ import { Button, selectClass } from "./components/ui";
 import { handleShortcut, onKeyDown } from "./shortcuts";
 import { useStore } from "./state/useStore";
 
-const DOWNLOAD_CHECK_MS = 5000;
+const CHECK_MS = 5000;
 
 export function App() {
-  const { ready, view, load, checkDownloads, receiveDownload, profileUnavailable } = useStore();
+  const { ready, view, load, checkDownloads, loadSuggestions, receiveDownload, profileUnavailable } = useStore();
   const drop = useExportDrop();
 
   useEffect(() => { void load(); }, [load]);
@@ -30,12 +30,13 @@ export function App() {
     return () => { stopDownloads(); stopShortcuts(); stopUnavailable(); };
   }, [ready, receiveDownload, profileUnavailable]);
   useEffect(() => {
-    // Only look at the Downloads folder on the screens where an import makes sense.
+    // Look for new downloads and suggestions, but not in the middle of a review.
     if (!ready || view === "review") return;
-    void checkDownloads();
-    const timer = setInterval(() => { if (!document.hidden) void checkDownloads(); }, DOWNLOAD_CHECK_MS);
+    const check = () => { void checkDownloads(); void loadSuggestions(); };
+    check();
+    const timer = setInterval(() => { if (!document.hidden) check(); }, CHECK_MS);
     return () => clearInterval(timer);
-  }, [ready, view, checkDownloads]);
+  }, [ready, view, checkDownloads, loadSuggestions]);
 
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />

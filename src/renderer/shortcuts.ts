@@ -2,7 +2,7 @@ import { useStore } from "./state/useStore";
 
 /** Handles one key, pressed in the app or passed on from the Instagram pane. */
 export function handleShortcut(key: string): void {
-  const { view, queue, exportPreview, workbookPreview, decide, finish, skip, undo, setUnavailable } = useStore.getState();
+  const { view, queue, exportPreview, workbookPreview, decide, finish, skip, undo, setUnavailable, acceptSuggestion } = useStore.getState();
   if (exportPreview || workbookPreview) return;
   if (key === "undo") return void undo();
   if (view !== "review") return;
@@ -14,6 +14,7 @@ export function handleShortcut(key: string): void {
     if (key === "1" || key === "k") void decide("keep");
     return;
   }
+  if (key === "a") return void acceptSuggestion();
   if (key === "1" || key === "k") void decide("keep");
   if (key === "2" || key === "r") void decide("remove");
   if (key === "3" || key === "m") void decide("mute");

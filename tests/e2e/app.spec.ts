@@ -2,12 +2,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { writeExportZip } from "../../src/test/exportFixture";
 
 const ROOT = path.resolve(__dirname, "../..");
 let dir: string;
 let app: ElectronApplication;
 let page: Page;
+const suggestionsFile = () => path.join(dir, "home", "suggestions.json");
 
 /** Set to an installed or packaged app to test that instead of the build in this folder. */
 const PACKAGED_APP = process.env.IG_UNF_APP;
@@ -18,7 +21,7 @@ async function open(): Promise<void> {
     cwd: os.tmpdir(),
     executablePath: PACKAGED_APP,
     args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
-    env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads") }
+    env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
   });
   await app.evaluate(({ session, shell }) => {
     session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
@@ -161,4 +164,48 @@ test("exports to Excel and keeps the pane on Instagram", async () => {
   });
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual(["https://example.com/elsewhere"]);
   expect(await paneUrl()).toContain("accountscenter.instagram.com");
+});
+
+test("Claude suggests, and nothing is decided until it is approved", async () => {
+  test.skip(Boolean(PACKAGED_APP), "A packaged app always uses the real suggestions file");
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], closeFriends: ["bob"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+
+  // Talk to the packed server the way Claude does, away from this folder so it can't borrow its libraries.
+  const server = path.join(dir, "server.js");
+  await fs.copyFile(path.join(ROOT, "dist-mcp", "server.js"), server);
+  const claude = new Client({ name: "test", version: "1" });
+  await claude.connect(new StdioClientTransport({ command: "node", args: [server], cwd: dir, env: { IG_UNF_DATA: path.join(dir, "data"), IG_UNF_SUGGESTIONS: suggestionsFile() } }));
+  const ask = async (name: string, args: Record<string, unknown> = {}) => JSON.parse(((await claude.callTool({ name, arguments: args })).content[0] as { text: string }).text);
+  try {
+    expect((await claude.listTools()).tools.map((tool) => tool.name)).toEqual(["get_overview", "list_accounts", "suggest_decisions"]);
+    expect(await ask("get_overview")).toMatchObject({ following: 4, followers: 1, suggestionsWaiting: 0 });
+    const read = await ask("list_accounts", { list: "notFollowingBack", limit: 2 });
+    expect(read).toMatchObject({ total: 3, accounts: [{ username: "ann" }, { username: "bob", closeFriend: true }] });
+    expect(await ask("suggest_decisions", { suggestions: [
+      { username: "@Ann", decision: "remove", reason: "Looks like a shop" }, { username: "bob", decision: "remove", reason: "Old follow" },
+      { username: "cat", decision: "keep", reason: "Sounds like a friend" }, { username: "stranger", decision: "remove", reason: "x" }
+    ] })).toMatchObject({ saved: 3, refused: [{ username: "stranger" }], waitingInApp: 3 });
+  } finally {
+    await claude.close();
+  }
+
+  await expect(page.getByText("Suggested by Claude: 3 accounts")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Review suggestions" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await expect(page.getByText("Looks like a shop")).toBeVisible();
+  await expect(page.getByText("0 of 3 handled")).toBeVisible();
+  await page.keyboard.press("a");
+  // A close friend still needs a second press, and your own choice wins over the suggestion.
+  await expect(heading("bob")).toBeVisible();
+  await page.getByRole("button", { name: /Approve/ }).click();
+  await expect(page.getByRole("alert")).toContainText("close friend");
+  await page.keyboard.press("k");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  const library = JSON.parse(await fs.readFile(path.join(dir, "data", "library.json"), "utf8"));
+  expect(["ann", "bob", "cat"].map((name) => library.accounts[name].decision)).toEqual(["remove", "keep", "keep"]);
 });

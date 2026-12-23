@@ -1,5 +1,5 @@
-import { Download, FileSpreadsheet, FolderOpen } from "lucide-react";
-import { accountsInList, LISTS } from "../../shared/lists";
+import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
+import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
 import { useStore } from "../state/useStore";
 import { Button, formatDate } from "./ui";
 
@@ -7,8 +7,9 @@ export function ListsView() {
   const { lastImport } = useStore();
   return <div className="mx-auto w-full max-w-4xl space-y-8 overflow-auto px-6 py-8">
     <DownloadOfferBanner />
-    {lastImport ? <><Lists /><Changes /><ImportAgain /></> : <Welcome />}
+    {lastImport ? <><Suggestions /><Lists /><Changes /><ImportAgain /></> : <Welcome />}
     <ExcelActions />
+    <ClaudeConnection />
   </div>;
 }
 
@@ -116,5 +117,32 @@ function ExcelActions() {
       <Button disabled={busy} onClick={() => void pickWorkbook()}><FileSpreadsheet size={16} />Bring in decisions</Button>
       <Button disabled={busy || !lastImport} onClick={() => void exportWorkbook()}><FileSpreadsheet size={16} />Export to Excel</Button>
     </div>
+  </section>;
+}
+
+function Suggestions() {
+  const { suggestions, accounts, busy, openQueue, clearSuggestions } = useStore();
+  const count = openSuggestions(suggestions, accounts).length;
+  if (!count) return null;
+  return <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
+    <div>
+      <h2 className="font-semibold">Suggested by Claude: {count} {count === 1 ? "account" : "accounts"}</h2>
+      <p className="text-sm text-slate-300">Nothing is decided until you approve it.</p>
+    </div>
+    <div className="flex gap-2">
+      <Button look="quiet" disabled={busy} onClick={() => void clearSuggestions()}>Clear all</Button>
+      <Button look="primary" onClick={() => openQueue("suggested")}>Review suggestions</Button>
+    </div>
+  </section>;
+}
+
+function ClaudeConnection() {
+  const { busy, lastImport, connectClaude } = useStore();
+  return <section className="border-t border-white/10 pt-6">
+    <h2 className="mb-1 text-lg font-semibold">Claude</h2>
+    <p className="mb-3 text-sm text-slate-400">
+      Let the Claude desktop app read your lists and suggest who to unfollow. You approve each suggestion here. What it reads (usernames, dates, your decisions and notes) is sent to Claude.
+    </p>
+    <Button disabled={busy || !lastImport} onClick={() => void connectClaude()}><Plug size={16} />Connect Claude</Button>
   </section>;
 }
