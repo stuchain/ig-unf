@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeExportZip } from "../test/exportFixture";
 import { AppService, type Platform } from "./appService";
@@ -15,7 +16,9 @@ let service: AppService;
 const data = () => path.join(dir, "data");
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
-  platform = { dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined) };
+  platform = {
+    suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updates: { current: null, install: vi.fn(async () => undefined) }, openFile: vi.fn(async () => undefined),
+    dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined) };
   service = await AppService.start(platform);
 });
 afterEach(() => fs.rm(dir, { recursive: true, force: true }));
@@ -25,6 +28,34 @@ async function importLists(following: string[], followers: string[], name = "ins
   return service.confirmImport(preview.id);
 }
 const find = async (username: string, from = service) => (await from.getState()).accounts.find((a) => a.username === username);
+
+describe("Claude", () => {
+  it("shows only valid suggestions for undecided accounts, and changes nothing by itself", async () => {
+    await importLists(["a", "b"], []);
+    await service.decide("b", "keep");
+    await fs.mkdir(path.dirname(platform.suggestionsFile));
+    await fs.writeFile(platform.suggestionsFile, JSON.stringify([
+      { username: "a", decision: "remove", reason: "x" }, { username: "b", decision: "remove", reason: "x" },
+      { username: "stranger", decision: "remove", reason: "x" }, { username: "__proto__", decision: "keep" }, { username: "a", decision: "delete" }, null
+    ]));
+    expect(await service.getSuggestions()).toEqual([{ username: "a", decision: "remove", reason: "x" }]);
+    expect((await find("a"))?.decision).toBeUndefined();
+    await service.clearSuggestions();
+    expect(await service.getSuggestions()).toEqual([]);
+    await fs.writeFile(platform.suggestionsFile, "{broken");
+    expect(await service.getSuggestions()).toEqual([]);
+  });
+  it("creates an extension that points at this person's data, and opens it", async () => {
+    await fs.writeFile(platform.claudeServerFile, "server");
+    const file = await service.connectClaude();
+    expect(platform.openFile).toHaveBeenCalledWith(file);
+    const zip = await JSZip.loadAsync(await fs.readFile(file));
+    expect(await zip.file("server.js")!.async("string")).toBe("server");
+    const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
+    expect(manifest).toMatchObject({ manifest_version: "0.3", version: "1.2.3" });
+    expect(manifest.server.mcp_config.env).toEqual({ IG_UNF_DATA: data(), IG_UNF_SUGGESTIONS: platform.suggestionsFile, IG_UNF_VERSION: "1.2.3" });
+  });
+});
 
 describe("AppService", () => {
   it("changes nothing until an import is confirmed, then stops offering that download", async () => {
@@ -37,6 +68,15 @@ describe("AppService", () => {
     expect(await service.getDownloadOffer()).toBeNull();
     await expect(service.confirmImport(preview.id)).rejects.toThrow(/again/);
   });
+  it("tells when a change is still being saved, so the app can wait before it closes", async () => {
+    await importLists(["a"], []);
+    expect(service.isSaving).toBe(false);
+    void service.decide("a", "keep");
+    expect(service.isSaving).toBe(true);
+    await service.whenSaved();
+    expect(service.isSaving).toBe(false);
+    expect((await find("a", await AppService.start(platform)))?.decision).toBe("keep");
+  });
   it("remembers decisions after a restart and undoes several steps", async () => {
     await importLists(["a", "b"], []);
     await service.decide("a", "remove");
@@ -46,6 +86,17 @@ describe("AppService", () => {
     await service.undo();
     expect((await find("a", await AppService.start(platform)))?.decision).toBeUndefined();
     await expect(service.undo()).rejects.toThrow(/nothing to undo/);
+  });
+  it("remembers unavailable profiles across imports, and can undo and clear that", async () => {
+    await importLists(["a"], []);
+    expect((await service.setUnavailable("a", true)).undoLabel).toBe("Not available @a");
+    await service.undo();
+    expect((await find("a"))?.unavailableSince).toBeUndefined();
+    await service.setUnavailable("a", true);
+    await importLists(["a"], [], "instagram-me-2026-12-24-b.zip");
+    expect((await find("a"))?.unavailableSince).toBeDefined();
+    await service.setUnavailable("a", false);
+    expect((await find("a", await AppService.start(platform)))?.unavailableSince).toBeUndefined();
   });
   it("keeps every decision when they arrive at the same time", async () => {
     const names = Array.from({ length: 20 }, (_, i) => `u${i}`);

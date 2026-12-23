@@ -30,8 +30,18 @@ export function parseUsername(raw: string): string | null {
   return /^[a-z0-9._]{1,30}$/i.test(candidate) ? candidate.toLowerCase() : null;
 }
 
+/** Instagram renames deleted accounts to "__deleted__" plus random characters in its exports. */
+export function isDeletedAccount(username: string): boolean {
+  return username.startsWith("__deleted__");
+}
+
 export function profileUrl(username: string): string {
   return `https://www.instagram.com/${encodeURIComponent(username)}/`;
+}
+
+/** Your own followers, where Instagram lets you remove them one by one. */
+export function followersUrl(owner?: string): string {
+  return owner ? `${profileUrl(owner)}followers/` : "https://www.instagram.com/";
 }
 
 /** Sites the built-in Instagram pane may show: Instagram and the Meta pages used to log in and export. */

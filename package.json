@@ -1,12 +1,12 @@
 {
   "name": "ig-unf",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
     "start": "npm run build && electron .",
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build:screens && npm run build:main",
+    "build": "npm run build:screens && npm run build:main && npm run build:claude",
     "build:screens": "vite build",
     "build:main": "node -e \"fs.rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
     "typecheck": "tsc --noEmit",
@@ -14,21 +14,25 @@
     "test:watch": "vitest",
     "test:app": "npm run build && playwright test",
     "check": "npm run typecheck && npm test && npm run test:app",
-    "installer": "npm run build && electron-builder --publish never"
+    "installer": "npm run build && electron-builder --publish never",
+    "build:claude": "vite build --config vite.mcp.config.mts"
   },
   "keywords": [],
-  "author": "Stelios",
+  "author": "stuchain",
   "license": "MIT",
   "type": "commonjs",
   "private": true,
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "htmlparser2": "^12.0.0",
     "jszip": "^3.10.2",
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -49,6 +53,7 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.3",
     "vitest": "^4.1.2",
+    "zod": "^4.6.7",
     "zustand": "^5.0.12"
   },
   "overrides": {
@@ -56,6 +61,9 @@
       "uuid": "^11.1.1",
       "unzipper": "^0.12.5",
       "tmp": "^0.2.7"
+    },
+    "electron-updater": {
+      "semver": "^7.8.6"
     }
   },
   "build": {
@@ -64,6 +72,7 @@
     "files": [
       "dist/**",
       "dist-electron/**",
+      "dist-mcp/**",
       "package.json"
     ],
     "directories": {
@@ -77,18 +86,32 @@
       "artifactName": "ig-unf-setup-${version}.${ext}"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
       "category": "public.app-category.utilities",
-      "identity": null,
-      "artifactName": "ig-unf-${version}-${arch}.${ext}",
+      "identity": "-",
+      "artifactName": "ig-unf-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "NSDownloadsFolderUsageDescription": "Finds the Instagram export you downloaded."
-      }
+      },
+      "hardenedRuntime": false
     },
     "linux": {
       "target": "AppImage",
       "category": "Utility",
       "artifactName": "ig-unf-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "stuchain",
+      "repo": "ig-unf"
     }
   }
 }

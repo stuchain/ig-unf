@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyExport, decide, emptyLibrary, exportWarnings, markDone } from "./library";
+import { accountsToDo } from "./lists";
 import type { ExportData, Library } from "./types";
 
 const people = (names: string[], date = "2019-01-01T00:00:00.000Z") => names.map((username) => ({ username, date }));
@@ -61,4 +62,31 @@ it("changing a decision clears done, repeating it does not", () => {
   const done = markDone(decide({ username: "a", following: true, follower: false, pending: false }, "remove"), true);
   expect(decide(done, "remove").done).toBe(true);
   expect(decide(done, "mute").done).toBeUndefined();
+});
+
+describe("removing someone as a follower too", () => {
+  const both = { username: "a", following: true, follower: true, pending: false };
+  const lists = (following: string[], followers: string[]) =>
+    ({ fileName: "x.zip", following: following.map((username) => ({ username })), followers: followers.map((username) => ({ username })) });
+  const start = () => {
+    const library = applyExport(emptyLibrary(), lists(["a"], ["a"]));
+    return { ...library, accounts: { a: decide(library.accounts.a, "remove", true) } };
+  };
+  it("stays to do until both are gone", () => {
+    const unfollowed = applyExport(start(), lists([], ["a"]));
+    expect(accountsToDo(Object.values(unfollowed.accounts))).toHaveLength(1);
+    const gone = applyExport(unfollowed, lists([], []));
+    expect(gone.accounts.a.done).toBe(true);
+    expect(gone.imports[0].changes?.completed).toEqual(["a"]);
+    // They follow again later: that is a new decision.
+    const back = applyExport(gone, lists([], ["a"])).accounts.a;
+    expect([back.decision, back.removeFollower, back.done]).toEqual([undefined, undefined, undefined]);
+  });
+  it("is something new to do after a finished unfollow, and ends with another decision", () => {
+    const done = markDone(decide(both, "remove"), true);
+    const more = decide(done, "remove", true);
+    expect(more).toMatchObject({ decision: "remove", removeFollower: true });
+    expect(more.done).toBeUndefined();
+    expect(decide(more, "keep").removeFollower).toBeUndefined();
+  });
 });

@@ -15,6 +15,12 @@ describe("lists", () => {
     expect(names(accountsInList("following", all))).toEqual(["a", "b", "e"]);
     expect(names(accountsInList("stoppedFollowingYou", all, last))).toEqual(["e"]);
   });
+  it("keeps profiles that cannot be opened in their own list", () => {
+    const people = [account("a"), account("__deleted__xyz"), account("b", { unavailableSince: "2026-01-01", decision: "remove" }), account("fan", { following: false, follower: true, unavailableSince: "2026-01-01" })];
+    expect(names(accountsInList("unavailable", people))).toEqual(["__deleted__xyz", "b"]);
+    expect(names(accountsInList("notFollowingBack", people))).toEqual(["a"]);
+    expect(accountsToDo(people)).toEqual([]);
+  });
   it("lists only unfinished actions as to do", () => {
     expect(names(accountsToDo([account("a", { decision: "remove" }), account("b", { decision: "mute", done: true }), account("c", { decision: "keep" }), account("d", { decision: "remove", following: false })]))).toEqual(["a"]);
   });

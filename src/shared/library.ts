@@ -8,8 +8,13 @@ export function emptyLibrary(): Library {
 }
 
 /** Safe for usernames such as "constructor" that every object also has as a property. */
-export function findAccount(library: Library, username: string): Account | undefined {
+export function findAccount(library: Pick<Library, "accounts">, username: string): Account | undefined {
   return Object.hasOwn(library.accounts, username) ? library.accounts[username] : undefined;
+}
+
+/** True while there is still something on Instagram for the decision "remove" to undo. */
+export function isConnected(account: Account): boolean {
+  return account.following || account.pending || Boolean(account.removeFollower && account.follower);
 }
 
 const byUsername = (entries: ExportEntry[] = []) => new Map(entries.map((entry) => [entry.username, entry]));
@@ -39,19 +44,20 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
       closeFriend: closeFriends ? closeFriends.has(username) : before?.closeFriend,
       favorite: favorites ? favorites.has(username) : before?.favorite
     };
-    const wasConnected = Boolean(before?.following || before?.pending);
-    const isConnected = account.following || account.pending;
+    const wasOpen = Boolean(before && isConnected(before));
+    const isOpen = isConnected(account);
 
     if (account.decision === "remove") {
-      if (!isConnected && wasConnected && !account.done) {
+      if (!isOpen && wasOpen && !account.done) {
         account.done = true;
         account.doneAt = now.toISOString();
         changes.completed.push(username);
-      } else if (isConnected && account.done) {
-        if (!isFirst && !wasConnected) {
-          // You followed this account again after removing it, so the old decision no longer applies.
+      } else if (isOpen && account.done) {
+        if (!isFirst && !wasOpen) {
+          // One of you followed the other again after the removal, so the old decision no longer applies.
           delete account.decision;
           delete account.decidedAt;
+          delete account.removeFollower;
           delete account.done;
           delete account.doneAt;
         } else if (!isOlderThanAction(data.exportedAt, account.doneAt)) {
@@ -67,7 +73,7 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
     if (!before?.following && account.following) changes.newFollowing.push(username);
     if (before?.following && !account.following) changes.noLongerFollowing.push(username);
 
-    if (isConnected || account.follower || account.decision || account.note) accounts[username] = account;
+    if (isOpen || account.follower || account.decision || account.note) accounts[username] = account;
   }
 
   const record: ImportRecord = {
@@ -113,11 +119,11 @@ export function exportWarnings(library: Library, data: ExportData): string[] {
   return warnings;
 }
 
-export function decide(account: Account, decision: Decision, now = new Date()): Account {
+export function decide(account: Account, decision: Decision, removeFollower = false, now = new Date()): Account {
   // Repeating a decision keeps its completion; a different one has to be carried out again.
-  if (account.decision === decision) return account;
-  const { done: _done, doneAt: _doneAt, ...rest } = account;
-  return { ...rest, decision, decidedAt: now.toISOString() };
+  if (account.decision === decision && Boolean(account.removeFollower) === removeFollower) return account;
+  const { done: _done, doneAt: _doneAt, removeFollower: _removeFollower, ...rest } = account;
+  return { ...rest, decision, decidedAt: now.toISOString(), ...(removeFollower ? { removeFollower } : {}) };
 }
 
 export function markDone(account: Account, done: boolean, now = new Date()): Account {

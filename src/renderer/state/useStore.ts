@@ -1,10 +1,13 @@
 import { create } from "zustand";
-import { accountsInList, accountsToDo, LISTS, nextAccount, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, WorkbookPreview } from "../../shared/types";
+import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
+import type { Account, AccountChange, AppState, AppUpdate, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
-export type Queue = ListId | "todo";
+export type Queue = ListId | "todo" | "suggested";
+/** After this many unavailable profiles in a row, the cause may be Instagram limiting you rather than the profiles. */
+const MAX_UNAVAILABLE_IN_ROW = 3;
+
 export type View = "lists" | "getExport" | "review";
 
 interface Store {
@@ -30,6 +33,16 @@ interface Store {
   /** A close friend or favourite you pressed Unfollow on once. */
   confirming: string | null;
 
+  /** The Instagram side shows your own followers instead of the current profile. */
+  showingFollowers: boolean;
+
+  /** Unavailable profiles the app has just moved past by itself. */
+  unavailableInRow: number;
+  /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
+  trusted: ReadonlySet<string>;
+
+  update: AppUpdate | null;
+  suggestions: Suggestion[];
   offer: DownloadOffer | null;
   exportPreview: ExportPreview | null;
   workbookPreview: WorkbookPreview | null;
@@ -40,10 +53,14 @@ interface Store {
   openQueue(queue: Queue): void;
   setSort(sort: SortOrder): void;
   select(username: string): void;
-  decide(decision: Decision): Promise<void>;
+  decide(decision: Decision, removeFollower?: boolean): Promise<void>;
+  openFollowers(): Promise<void>;
+  showProfile(): void;
   finish(): Promise<void>;
   setDone(username: string, done: boolean): Promise<void>;
   skip(): void;
+  setUnavailable(unavailable: boolean): Promise<void>;
+  profileUnavailable(username: string): Promise<void>;
   undo(): Promise<void>;
   setBrowser(browser: BrowserType): Promise<void>;
   openProfile(): Promise<void>;
@@ -60,6 +77,12 @@ interface Store {
   chooseWorkbookColumn(column: number): Promise<void>;
   applyWorkbook(): Promise<void>;
   exportWorkbook(): Promise<void>;
+  checkUpdate(): Promise<void>;
+  installUpdate(): Promise<void>;
+  loadSuggestions(): Promise<void>;
+  acceptSuggestion(): Promise<void>;
+  clearSuggestions(): Promise<void>;
+  connectClaude(): Promise<void>;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -85,11 +108,14 @@ export const useStore = create<Store>((set, get) => {
     const { accounts, queue } = get();
     const account = accounts[username];
     if (!account) return false;
+    if (queue === "unavailable") return isUnavailable(account);
+    if (isUnavailable(account)) return false;
+    if (queue === "suggested") return openSuggestions(get().suggestions, { [username]: account }).some((s) => s.username === username);
     return queue === "todo" ? accountsToDo([account]).length > 0 : !account.decision;
   };
   const moveTo = (username: string | null) => {
     if (username === get().current) return;
-    set({ current: username, confirming: null });
+    set({ current: username, confirming: null, showingFollowers: false });
     if (username && get().browser !== "embedded") void api.openProfile(username).catch((error) => set({ error: messageOf(error) }));
   };
   const advance = () => {
@@ -101,7 +127,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
-    current: null, skipped: new Set(), confirming: null, offer: null, exportPreview: null, workbookPreview: null,
+    current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => { applyState(await api.getState()); set({ ready: true }); }),
     show: (view) => set({ view }),
@@ -110,10 +136,12 @@ export const useStore = create<Store>((set, get) => {
     openQueue(queue) {
       const { accounts, lastImport, sort } = get();
       const all = Object.values(accounts);
-      const members = queue === "todo" ? accountsToDo(all) : accountsInList(queue, all, lastImport);
-      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null });
+      const members = queue === "todo" ? accountsToDo(all)
+        : queue === "suggested" ? openSuggestions(get().suggestions, accounts).map((s) => accounts[s.username])
+        : accountsInList(queue, all, lastImport);
+      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null, unavailableInRow: 0 });
       advance();
-      if (queue !== "todo" && queue !== get().lastList) {
+      if (queue !== "todo" && queue !== "suggested" && queue !== get().lastList) {
         set({ lastList: queue });
         void api.updateSettings({ lastList: queue }).catch((error) => set({ error: messageOf(error) }));
       }
@@ -124,18 +152,19 @@ export const useStore = create<Store>((set, get) => {
     },
     select: (username) => moveTo(username),
 
-    async decide(decision) {
+    async decide(decision, removeFollower = false) {
       const { current, accounts, confirming, queue } = get();
       const account = current ? accounts[current] : undefined;
-      if (!account) return;
+      // Someone who doesn't follow you can't be removed as a follower.
+      if (!account || (removeFollower && !account.follower)) return;
       const isProtected = account.closeFriend || account.favorite;
       if (decision === "remove" && isProtected && account.decision !== "remove" && confirming !== account.username) {
         set({ confirming: account.username });
         return;
       }
       await run(async () => {
-        applyChange(await api.decide(account.username, decision));
-        set({ confirming: null });
+        applyChange(await api.decide(account.username, decision, removeFollower));
+        set({ confirming: null, unavailableInRow: 0 });
         if (queue !== "todo" || decision === "keep") advance();
       });
     },
@@ -148,18 +177,53 @@ export const useStore = create<Store>((set, get) => {
     skip() {
       const { current, skipped, busy } = get();
       if (!current || busy) return;
-      set({ skipped: new Set(skipped).add(current) });
+      set({ skipped: new Set(skipped).add(current), unavailableInRow: 0 });
       advance();
+    },
+    setUnavailable: (unavailable) => run(async () => {
+      const { current, trusted } = get();
+      if (!current) return;
+      applyChange(await api.setUnavailable(current, unavailable));
+      const next = new Set(trusted);
+      if (unavailable) next.delete(current); else next.add(current);
+      set({ trusted: next, unavailableInRow: 0 });
+      advance();
+    }),
+    async profileUnavailable(username) {
+      const { view, queue, current, accounts, trusted, unavailableInRow, busy } = get();
+      const account = accounts[username];
+      if (busy || view !== "review" || queue === "unavailable" || current !== username || !account || isUnavailable(account) || trusted.has(username)) return;
+      if (unavailableInRow >= MAX_UNAVAILABLE_IN_ROW) {
+        set({ error: "Several profiles in a row are not available. Instagram may be limiting you for a while. Open one in your browser to check; if it is really gone, press Not available." });
+        return;
+      }
+      await run(async () => {
+        applyChange(await api.setUnavailable(username, true));
+        set({ unavailableInRow: unavailableInRow + 1, notice: `@${username} is not available on Instagram, so it was moved to “Profile not available”.` });
+        advance();
+      });
     },
     undo: () => run(async () => {
       if (!get().undoLabel) return;
+      const wasUnavailable = (account?: Account) => Boolean(account?.unavailableSince);
+      const before = get().accounts;
       const change = await api.undo();
+      const { username } = change.account;
+      if (wasUnavailable(before[username]) && !wasUnavailable(change.account)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
       applyChange(change);
       if (get().view === "review" && get().queueNames.includes(change.account.username)) moveTo(change.account.username);
     }),
 
     setBrowser: (browser) => run(async () => { set({ browser: (await api.updateSettings({ browser })).browser }); }),
     openProfile: () => run(async () => { const { current } = get(); if (current) await api.openProfile(current); }),
+    openFollowers: () => run(async () => {
+      const { current, browser } = get();
+      if (!current) return;
+      // Ready to paste into the search box of the followers list. Opening the list matters more than the copy.
+      await navigator.clipboard.writeText(current).catch(() => undefined);
+      if (browser === "embedded") set({ showingFollowers: true }); else await api.openFollowers();
+    }),
+    showProfile: () => set({ showingFollowers: false }),
     getExport: () => run(async () => {
       set({ view: "getExport" });
       if (get().browser !== "embedded") await api.openExportPage();
@@ -202,8 +266,30 @@ export const useStore = create<Store>((set, get) => {
       applyState(await api.applyWorkbook(preview.id));
       set({ notice: `${preview.decisions - preview.alreadyDecided} decisions brought in from ${preview.fileName}.` });
     }),
-    exportWorkbook: () => run(async () => { const file = await api.exportWorkbook(); if (file) set({ notice: `Saved to ${file}` }); })
+    exportWorkbook: () => run(async () => { const file = await api.exportWorkbook(); if (file) set({ notice: `Saved to ${file}` }); }),
+
+    async checkUpdate() {
+      const update = await api.getUpdate().catch(() => null);
+      if (update?.version !== get().update?.version) set({ update });
+    },
+    installUpdate: () => run(async () => { await api.installUpdate(); }),
+
+    async loadSuggestions() {
+      // Runs in the background, like looking for downloads.
+      const suggestions = await api.getSuggestions().catch(() => null);
+      if (suggestions && JSON.stringify(suggestions) !== JSON.stringify(get().suggestions)) set({ suggestions });
+    },
+    async acceptSuggestion() {
+      const { current, suggestions, accounts } = get();
+      const suggestion = openSuggestions(suggestions, accounts).find((s) => s.username === current);
+      if (suggestion) await get().decide(suggestion.decision);
+    },
+    clearSuggestions: () => run(async () => { await api.clearSuggestions(); set({ suggestions: [] }); }),
+    connectClaude: () => run(async () => {
+      const file = await api.connectClaude();
+      set({ notice: `Claude should now ask you to install ig-unf. If it doesn't, open the Claude app and drag this file into its window: ${file}` });
+    })
   };
 });
 
-export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : LISTS.find((list) => list.id === queue)!.title);
+export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : queue === "suggested" ? "Suggested by Claude" : LISTS.find((list) => list.id === queue)!.title);

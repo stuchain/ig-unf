@@ -2,23 +2,36 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { writeExportZip } from "../../src/test/exportFixture";
 
 const ROOT = path.resolve(__dirname, "../..");
 let dir: string;
 let app: ElectronApplication;
 let page: Page;
+const suggestionsFile = () => path.join(dir, "home", "suggestions.json");
+
+/** Set to an installed or packaged app to test that instead of the build in this folder. */
+const PACKAGED_APP = process.env.IG_UNF_APP;
 
 /** Opens the built app from another folder, with its own data and a stand-in for Instagram. Nothing reaches the network. */
 async function open(): Promise<void> {
   app = await _electron.launch({
     cwd: os.tmpdir(),
-    args: [ROOT, `--user-data-dir=${path.join(dir, "data")}`],
-    env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads") }
+    executablePath: PACKAGED_APP,
+    args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
+    env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
   });
   await app.evaluate(({ session, shell }) => {
-    session.fromPartition("persist:ig-unf").protocol.handle("https", (request) =>
-      new Response(`<body><h1>${new URL(request.url).pathname}</h1><input id="box"></body>`, { headers: { "content-type": "text/html" } }));
+    session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
+      const { pathname } = new URL(request.url);
+      // Like Instagram, the message is added by a script after the page has loaded.
+      const body = pathname.startsWith("/gone")
+        ? `<main></main><script>setTimeout(() => { document.querySelector("main").innerHTML = "<h2>Sorry, this page isn't available.</h2>"; }, 400)</script>`
+        : `<h1>${pathname}</h1><p>My bio: sorry, this page isn't available. Joke!</p><input id="box">`;
+      return new Response(`<meta charset="utf-8"><body>${body}</body>`, { headers: { "content-type": "text/html" } });
+    });
     const opened: string[] = [];
     (globalThis as unknown as { opened: string[] }).opened = opened;
     shell.openExternal = async (url: string) => { opened.push(url); };
@@ -98,6 +111,32 @@ test("from a downloaded export to finished unfollows", async () => {
   await expect(page.getByRole("button", { name: "To do on Instagram (0)" })).toBeVisible();
 });
 
+test("moves past profiles that are not available, but not endlessly", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["__deleted__abc", "gone1", "here", "gone2", "gone3", "gone4"], followers: ["dan"], pending: [] });
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  // gone1, gone2 and gone3 are moved past; the fourth in a row stays on screen with a warning.
+  await expect(page.getByRole("alert")).toContainText("Several profiles in a row");
+  await expect(heading("gone4")).toBeVisible();
+  await page.keyboard.press("x");
+  await expect(heading("here")).toBeVisible();
+  // The same words in someone's bio don't count.
+  await page.waitForTimeout(1500);
+  await expect(heading("here")).toBeVisible();
+  // Undo brings a profile back without marking it again straight away.
+  await page.keyboard.press("Control+z");
+  await expect(heading("gone4")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(heading("gone4")).toBeVisible();
+
+  await page.getByRole("button", { name: "Lists", exact: true }).click();
+  await page.getByRole("button", { name: "Review: Profile not available" }).click();
+  await expect(heading("__deleted__abc")).toBeVisible();
+  await expect(page.getByText("Instagram lists this account as deleted.")).toBeVisible();
+});
+
 test("shows problems on the first screen", async () => {
   await open();
   const bad = path.join(dir, "bad.zip");
@@ -125,4 +164,75 @@ test("exports to Excel and keeps the pane on Instagram", async () => {
   });
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual(["https://example.com/elsewhere"]);
   expect(await paneUrl()).toContain("accountscenter.instagram.com");
+});
+
+test("Claude suggests, and nothing is decided until it is approved", async () => {
+  test.skip(Boolean(PACKAGED_APP), "A packaged app always uses the real suggestions file");
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], closeFriends: ["bob"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+
+  // Talk to the packed server the way Claude does, away from this folder so it can't borrow its libraries.
+  const server = path.join(dir, "server.js");
+  await fs.copyFile(path.join(ROOT, "dist-mcp", "server.js"), server);
+  const claude = new Client({ name: "test", version: "1" });
+  await claude.connect(new StdioClientTransport({ command: "node", args: [server], cwd: dir, env: { IG_UNF_DATA: path.join(dir, "data"), IG_UNF_SUGGESTIONS: suggestionsFile() } }));
+  const ask = async (name: string, args: Record<string, unknown> = {}) => JSON.parse(((await claude.callTool({ name, arguments: args })).content[0] as { text: string }).text);
+  try {
+    expect((await claude.listTools()).tools.map((tool) => tool.name)).toEqual(["get_overview", "list_accounts", "suggest_decisions"]);
+    expect(await ask("get_overview")).toMatchObject({ following: 4, followers: 1, suggestionsWaiting: 0 });
+    const read = await ask("list_accounts", { list: "notFollowingBack", limit: 2 });
+    expect(read).toMatchObject({ total: 3, accounts: [{ username: "ann" }, { username: "bob", closeFriend: true }] });
+    expect(await ask("suggest_decisions", { suggestions: [
+      { username: "@Ann", decision: "remove", reason: "Looks like a shop" }, { username: "bob", decision: "remove", reason: "Old follow" },
+      { username: "cat", decision: "keep", reason: "Sounds like a friend" }, { username: "stranger", decision: "remove", reason: "x" }
+    ] })).toMatchObject({ saved: 3, refused: [{ username: "stranger" }], waitingInApp: 3 });
+  } finally {
+    await claude.close();
+  }
+
+  await expect(page.getByText("Suggested by Claude: 3 accounts")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Review suggestions" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await expect(page.getByText("Looks like a shop")).toBeVisible();
+  await expect(page.getByText("0 of 3 handled")).toBeVisible();
+  await page.keyboard.press("a");
+  // A close friend still needs a second press, and your own choice wins over the suggestion.
+  await expect(heading("bob")).toBeVisible();
+  await page.getByRole("button", { name: /Approve/ }).click();
+  await expect(page.getByRole("alert")).toContainText("close friend");
+  await page.keyboard.press("k");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  const library = JSON.parse(await fs.readFile(path.join(dir, "data", "library.json"), "utf8"));
+  expect(["ann", "bob", "cat"].map((name) => library.accounts[name].decision)).toEqual(["remove", "keep", "keep"]);
+});
+
+test("unfollows someone and removes them as a follower", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: ["ann", "bob"], followers: ["ann", "bob"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Mutual" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await page.keyboard.press("f");
+  await expect(heading("bob")).toBeVisible();
+  await page.keyboard.press("r");
+  await page.getByRole("button", { name: "Go through the 2 to do on Instagram" }).click();
+
+  await expect(heading("ann")).toBeVisible();
+  await page.getByRole("button", { name: "Copy name and open my followers" }).click();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/me/followers/");
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe("ann");
+  await page.getByRole("button", { name: "Back to their profile" }).click();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/ann/");
+  await page.keyboard.press("d");
+
+  // It can still be added while going through the to-do list, and the next account opens on its own profile.
+  await expect(heading("bob")).toBeVisible();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/bob/");
+  await page.getByRole("button", { name: /Remove as follower too/ }).click();
+  await expect(page.getByRole("button", { name: "Copy name and open my followers" })).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

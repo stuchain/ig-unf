@@ -2,20 +2,29 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
-import { EXPORT_PAGE_URL, profileUrl } from "../shared/instagram";
+import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, WorkbookPreview } from "../shared/types";
+import { openSuggestions } from "../shared/lists";
+import type { Account, AccountChange, AppState, AppUpdate, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
+import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
 import { readDecisions, type WorkbookContent, type WorkbookRow } from "./excel/readDecisions";
 import { writeWorkbook } from "./excel/writeWorkbook";
 import { readExport } from "./export/readExport";
 import { LibraryStore } from "./library/libraryStore";
+import { readSuggestions, writeSuggestions } from "./library/suggestions";
 
 /** The parts that need Electron, so the rest can be tested without it. */
 export interface Platform {
   dataFolder: string;
   downloadsFolder: string;
+  suggestionsFile: string;
+  /** The packed Claude connection (dist-mcp/server.js). */
+  claudeServerFile: string;
+  version: string;
+  updates: { readonly current: AppUpdate | null; install(): Promise<void> };
+  openFile(file: string): Promise<void>;
   pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
   openDefaultBrowser(url: string): Promise<void>;
@@ -30,6 +39,7 @@ export class AppService implements Api {
   private readonly downloads: DownloadFinder;
   private readonly undoStack: { before: Account; label: string }[] = [];
   private saving: Promise<unknown> = Promise.resolve();
+  private unsaved = 0;
   private pendingExport?: { id: string; data: ExportData };
   private pendingWorkbook?: { id: string; path: string; content: WorkbookContent };
 
@@ -66,7 +76,7 @@ export class AppService implements Api {
       id, fileName: data.fileName, exportedAt: data.exportedAt,
       counts: {
         following: data.following.length, followers: data.followers.length, pending: data.pending?.length ?? 0,
-        notFollowingBack: data.following.filter((entry) => !followers.has(entry.username)).length
+        notFollowingBack: data.following.filter((entry) => !followers.has(entry.username) && !isDeletedAccount(entry.username)).length
       },
       changes: applyExport(this.library, data).imports[0].changes,
       warnings: exportWarnings(this.library, data)
@@ -96,13 +106,20 @@ export class AppService implements Api {
 
   // Decisions
 
-  async decide(username: string, decision: keyof typeof DECISION_LABELS): Promise<AccountChange> {
+  async decide(username: string, decision: keyof typeof DECISION_LABELS, removeFollower = false): Promise<AccountChange> {
     if (!Object.hasOwn(DECISION_LABELS, decision)) throw new Error("Unknown decision.");
-    return this.changeAccount(username, (account) => decide(account, decision), `${DECISION_LABELS[decision]} @${username}`);
+    const both = decision === "remove" && removeFollower === true;
+    return this.changeAccount(username, (account) => decide(account, decision, both), `${both ? "Unfollow and remove" : DECISION_LABELS[decision]} @${username}`);
   }
 
   async setDone(username: string, done: boolean): Promise<AccountChange> {
     return this.changeAccount(username, (account) => markDone(account, done === true), `${done ? "Done" : "Not done"} @${username}`);
+  }
+
+  async setUnavailable(username: string, unavailable: boolean): Promise<AccountChange> {
+    return this.changeAccount(username, ({ unavailableSince, ...account }) =>
+      (unavailable === true ? { ...account, unavailableSince: unavailableSince ?? new Date().toISOString() } : account),
+      `${unavailable ? "Not available" : "Available"} @${username}`);
   }
 
   async undo(): Promise<AccountChange> {
@@ -122,6 +139,10 @@ export class AppService implements Api {
   async openProfile(username: string): Promise<void> {
     const { browser } = this.library.settings;
     await openInBrowser(browser, profileUrl(this.account(username).username), this.platform.openDefaultBrowser);
+  }
+
+  async openFollowers(): Promise<void> {
+    await openInBrowser(this.library.settings.browser, followersUrl(this.library.imports[0]?.owner), this.platform.openDefaultBrowser);
   }
 
   async openExportPage(): Promise<void> {
@@ -170,6 +191,44 @@ export class AppService implements Api {
     const file = await this.platform.pickSavePath(`instagram-decisions-${new Date().toISOString().slice(0, 10)}.xlsx`);
     if (file) await writeWorkbook(file, Object.values(this.library.accounts));
     return file;
+  }
+
+  // Claude
+
+  async getSuggestions(): Promise<Suggestion[]> {
+    return openSuggestions(await readSuggestions(this.platform.suggestionsFile), this.library.accounts);
+  }
+
+  async clearSuggestions(): Promise<void> {
+    await writeSuggestions(this.platform.suggestionsFile, []);
+  }
+
+  async connectClaude(): Promise<string> {
+    const { claudeServerFile, dataFolder, suggestionsFile, version } = this.platform;
+    const target = path.join(path.dirname(suggestionsFile), "ig-unf.mcpb");
+    await writeClaudeExtension(target, { serverFile: claudeServerFile, dataFolder, suggestionsFile, version });
+    await this.platform.openFile(target);
+    return target;
+  }
+
+  /** A decision made just before closing the app must still reach the disk. */
+  get isSaving(): boolean {
+    return this.unsaved > 0;
+  }
+
+  async whenSaved(): Promise<void> {
+    while (this.isSaving) await this.saving;
+  }
+
+  // New versions
+
+  async getUpdate(): Promise<AppUpdate | null> {
+    return this.platform.updates.current;
+  }
+
+  async installUpdate(): Promise<void> {
+    await this.whenSaved();
+    await this.platform.updates.install();
   }
 
   private async previewWorkbook(filePath: string, column?: number): Promise<WorkbookPreview> {
@@ -226,6 +285,7 @@ export class AppService implements Api {
    * changes once the file is saved, so the screen never shows a decision that was lost.
    */
   private commit(change: (library: Library) => Library, onSaved?: (previous: Library) => void): Promise<void> {
+    this.unsaved++;
     const work = this.saving.then(async () => {
       const previous = this.library;
       const next = change(previous);
@@ -234,7 +294,7 @@ export class AppService implements Api {
       this.library = next;
       onSaved?.(previous);
     });
-    this.saving = work.catch(() => undefined);
+    this.saving = work.catch(() => undefined).finally(() => { this.unsaved--; });
     return work;
   }
 }

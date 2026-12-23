@@ -1,4 +1,4 @@
-import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, Settings, WorkbookPreview } from "./types";
+import type { AccountChange, AppState, AppUpdate, Decision, DownloadOffer, ExportPreview, Settings, Suggestion, WorkbookPreview } from "./types";
 
 /**
  * Everything the window can ask the main process to do. This is the only definition:
@@ -11,10 +11,13 @@ export interface Api {
   confirmImport(id: string): Promise<AppState>;
   getDownloadOffer(): Promise<DownloadOffer | null>;
   dismissDownload(path: string): Promise<void>;
-  decide(username: string, decision: Decision): Promise<AccountChange>;
+  /** `removeFollower` goes with "remove": also remove them from your followers. */
+  decide(username: string, decision: Decision, removeFollower?: boolean): Promise<AccountChange>;
   setDone(username: string, done: boolean): Promise<AccountChange>;
+  setUnavailable(username: string, unavailable: boolean): Promise<AccountChange>;
   undo(): Promise<AccountChange>;
   openProfile(username: string): Promise<void>;
+  openFollowers(): Promise<void>;
   openExportPage(): Promise<void>;
   updateSettings(settings: Partial<Settings>): Promise<Settings>;
   pickWorkbook(): Promise<WorkbookPreview | null>;
@@ -22,6 +25,12 @@ export interface Api {
   chooseWorkbookColumn(id: string, column: number): Promise<WorkbookPreview>;
   applyWorkbook(id: string): Promise<AppState>;
   exportWorkbook(): Promise<string | null>;
+  getSuggestions(): Promise<Suggestion[]>;
+  clearSuggestions(): Promise<void>;
+  /** Creates the Claude extension and opens it. Returns where it was saved, in case Claude doesn't open. */
+  connectClaude(): Promise<string>;
+  getUpdate(): Promise<AppUpdate | null>;
+  installUpdate(): Promise<void>;
 }
 
 export type ApiResult = { ok: true; value: unknown } | { ok: false; message: string };
@@ -31,6 +40,8 @@ export interface Bridge {
   call(method: string, args: unknown[]): Promise<ApiResult>;
   pathForFile(file: File): string;
   onDownload(listener: (offer: DownloadOffer) => void): () => void;
+  /** Instagram showed its "page isn't available" message for this username. */
+  onUnavailable(listener: (username: string) => void): () => void;
   onShortcut(listener: (key: string) => void): () => void;
 }
 

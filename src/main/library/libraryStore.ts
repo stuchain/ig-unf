@@ -68,6 +68,16 @@ export class LibraryStore {
   }
 }
 
+/** Reads the library without repairing or changing anything. */
+export async function readLibraryFile(file: string): Promise<Library> {
+  try {
+    return parseLibrary(await fs.readFile(file, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyLibrary();
+    throw error;
+  }
+}
+
 function parseLibrary(text: string): Library {
   const value = JSON.parse(text) as Library;
   if (value?.version !== 1 || typeof value.accounts !== "object" || !Array.isArray(value.imports)) throw new Error("Not a library file.");

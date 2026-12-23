@@ -16,9 +16,13 @@ export interface Account {
   favorite?: boolean;
   decision?: Decision;
   decidedAt?: string;
+  /** With the decision "remove": also remove them from your own followers. */
+  removeFollower?: boolean;
   /** The decided action was carried out on Instagram. */
   done?: boolean;
   doneAt?: string;
+  /** When the app saw that Instagram no longer shows this profile. */
+  unavailableSince?: string;
   /** Free text brought over from an Excel decision column. */
   note?: string;
 }
@@ -86,6 +90,13 @@ export interface AppState {
   earlierWorkbook?: string;
 }
 
+/** A decision Claude proposed. It has no effect until you approve it. */
+export interface Suggestion {
+  username: string;
+  decision: Decision;
+  reason: string;
+}
+
 export interface AccountChange {
   account: Account;
   undoLabel?: string;
@@ -111,6 +122,13 @@ export interface WorkbookPreview {
   /** Accounts that already have a decision in the app; those are kept. */
   alreadyDecided: number;
   warnings: string[];
+}
+
+/** A newer version of the app. */
+export interface AppUpdate {
+  version: string;
+  /** "restart" installs by itself; "drag" opens the disk image for you to drag into Applications. */
+  install: "restart" | "drag";
 }
 
 export interface DownloadOffer {
