@@ -43,7 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # GitHub often has no free Mac with an Apple chip. An Intel Mac builds the apps for both chips.
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -72,7 +73,7 @@ jobs:
         shell: bash
         run: npx playwright test -g "shows problems"
         env:
-          IG_UNF_APP: ${{ github.workspace }}/release/${{ runner.os == 'Windows' && 'win-unpacked/ig-unf.exe' || 'mac-arm64/ig-unf.app/Contents/MacOS/ig-unf' }}
+          IG_UNF_APP: ${{ github.workspace }}/release/${{ runner.os == 'Windows' && 'win-unpacked/ig-unf.exe' || 'mac/ig-unf.app/Contents/MacOS/ig-unf' }}
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
