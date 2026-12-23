@@ -209,3 +209,30 @@ test("Claude suggests, and nothing is decided until it is approved", async () =>
   const library = JSON.parse(await fs.readFile(path.join(dir, "data", "library.json"), "utf8"));
   expect(["ann", "bob", "cat"].map((name) => library.accounts[name].decision)).toEqual(["remove", "keep", "keep"]);
 });
+
+test("unfollows someone and removes them as a follower", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: ["ann", "bob"], followers: ["ann", "bob"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Mutual" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await page.keyboard.press("f");
+  await expect(heading("bob")).toBeVisible();
+  await page.keyboard.press("r");
+  await page.getByRole("button", { name: "Go through the 2 to do on Instagram" }).click();
+
+  await expect(heading("ann")).toBeVisible();
+  await page.getByRole("button", { name: "Copy name and open my followers" }).click();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/me/followers/");
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe("ann");
+  await page.getByRole("button", { name: "Back to their profile" }).click();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/ann/");
+  await page.keyboard.press("d");
+
+  // It can still be added while going through the to-do list, and the next account opens on its own profile.
+  await expect(heading("bob")).toBeVisible();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/bob/");
+  await page.getByRole("button", { name: /Remove as follower too/ }).click();
+  await expect(page.getByRole("button", { name: "Copy name and open my followers" })).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});

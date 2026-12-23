@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, EyeOff, SkipForward, UserCheck, UserMinus, VolumeX } from "lucide-react";
+import { Check, ExternalLink, EyeOff, SkipForward, UserCheck, UserMinus, Users, UserX, VolumeX } from "lucide-react";
 import { accountsToDo, filterAccounts, isUnavailable, openSuggestions, type DecisionFilter, type SortOrder } from "../../shared/lists";
-import { isDeletedAccount, profileUrl } from "../../shared/instagram";
+import { followersUrl, isDeletedAccount, profileUrl } from "../../shared/instagram";
 import type { Account } from "../../shared/types";
 import { listTitle, useStore } from "../state/useStore";
 import { InstagramPane } from "./InstagramPane";
 import { Button, formatDate, Key, selectClass } from "./ui";
 
 export const decisionLabel = (account: Account) =>
-  !account.decision ? "" : account.decision === "keep" ? "Keep" : account.decision === "mute" ? "Mute" : account.pending ? "Cancel request" : "Unfollow";
+  !account.decision ? "" : account.decision === "keep" ? "Keep" : account.decision === "mute" ? "Mute" : `${account.pending ? "Cancel request" : "Unfollow"}${account.removeFollower ? " + remove" : ""}`;
 
 export function ReviewView() {
-  const { current, accounts, browser, openProfile } = useStore();
+  const { current, accounts, browser, lastImport, showingFollowers, openProfile } = useStore();
   const account = current ? accounts[current] : undefined;
   return <div className="flex min-h-0 flex-1">
     <QueueList />
@@ -19,7 +19,7 @@ export function ReviewView() {
       {account ? <>
         <AccountBar account={account} />
         <div className="min-h-0 flex-1">
-          {browser === "embedded" ? <InstagramPane url={profileUrl(account.username)} /> : <div className="grid h-full place-items-center p-8 text-center">
+          {browser === "embedded" ? <InstagramPane url={showingFollowers ? followersUrl(lastImport?.owner) : profileUrl(account.username)} /> : <div className="grid h-full place-items-center p-8 text-center">
             <div className="space-y-4"><p>@{account.username} is open in your browser.</p><Button onClick={() => void openProfile()}><ExternalLink size={16} />Open again</Button></div>
           </div>}
         </div>
@@ -96,7 +96,8 @@ function AccountBar({ account }: { account: Account }) {
           <Button disabled={busy} onClick={() => void decide("keep")}><UserCheck size={16} />Keep instead <Key>K</Key></Button>
         </> : <>
           <Button look="keep" disabled={busy} aria-pressed={account.decision === "keep"} onClick={() => void decide("keep")}><UserCheck size={16} />Keep <Key>K</Key></Button>
-          <Button look="remove" disabled={busy} aria-pressed={account.decision === "remove"} onClick={() => void decide("remove")}><UserMinus size={16} />{removeLabel} <Key>R</Key></Button>
+          <Button look="remove" disabled={busy} aria-pressed={account.decision === "remove" && !account.removeFollower} onClick={() => void decide("remove")}><UserMinus size={16} />{removeLabel} <Key>R</Key></Button>
+          {account.follower ? <Button look="remove" disabled={busy} aria-pressed={Boolean(account.removeFollower)} title="Also remove them from your followers" onClick={() => void decide("remove", true)}><UserX size={16} />{removeLabel} + remove follower <Key>F</Key></Button> : null}
           {account.pending ? null : <Button look="mute" disabled={busy} aria-pressed={account.decision === "mute"} onClick={() => void decide("mute")}><VolumeX size={16} />Mute <Key>M</Key></Button>}
         </>}
         <Button disabled={busy} onClick={skip}><SkipForward size={16} />Skip <Key>S</Key></Button>
@@ -104,13 +105,13 @@ function AccountBar({ account }: { account: Account }) {
         {browser === "embedded" ? <Button look="quiet" aria-label="Open in your browser" title="Open in your browser" onClick={() => void openProfile()}><ExternalLink size={16} /></Button> : null}
       </div>
     </div>
-    {queue === "todo" ? <p className="mt-2 text-sm text-slate-300">To do on Instagram: <b>{decisionLabel(account)}</b>. The app doesn't click anything there for you.</p> : null}
+    {queue === "todo" ? <Steps account={account} /> : null}
     {suggestion && queue !== "todo" ? <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-sm">
       <p className="min-w-0 flex-1"><b>Claude suggests: {decisionLabel({ ...account, decision: suggestion.decision })}.</b> {suggestion.reason}</p>
       <Button look="primary" disabled={busy} onClick={() => void acceptSuggestion()}><Check size={16} />Approve <Key>A</Key></Button>
     </div> : null}
     {confirming === account.username ? <p role="alert" className="mt-2 text-sm text-amber-200">
-      This is a {account.closeFriend ? "close friend" : "favourite"}. Press {suggestion?.decision === "remove" ? `${removeLabel} or Approve` : removeLabel} again if you are sure.
+      This is a {account.closeFriend ? "close friend" : "favourite"}. Press the same button again if you are sure.
     </p> : null}
     {queue === "unavailable" ? <p className="mt-2 text-sm text-slate-300">
       {isDeletedAccount(account.username) ? "Instagram lists this account as deleted." : "Instagram didn't show this profile. It may be deleted, deactivated or suspended, or it blocked you."}
@@ -120,6 +121,32 @@ function AccountBar({ account }: { account: Account }) {
       <input type="checkbox" checked={Boolean(account.done)} disabled={busy} onChange={(event) => void setDone(account.username, event.target.checked)} />
       {decisionLabel(account)}: done on Instagram
     </label> : null}
+  </div>;
+}
+
+/** What to do on Instagram for this decision. The app doesn't click anything there. */
+function Steps({ account }: { account: Account }) {
+  const { busy, showingFollowers, decide, openFollowers, showProfile } = useStore();
+  const { following, pending, follower, removeFollower } = account;
+  if (account.decision !== "remove" || !follower) {
+    return <p className="mt-2 text-sm text-slate-300">To do on Instagram: <b>{decisionLabel(account)}</b>. The app doesn't click anything there for you.</p>;
+  }
+  if (!removeFollower) {
+    return <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-slate-300">
+      <p>To do on Instagram: <b>{decisionLabel(account)}</b>. They follow you too.</p>
+      <Button disabled={busy} onClick={() => void decide("remove", true)}><UserX size={16} />Remove as follower too <Key>F</Key></Button>
+    </div>;
+  }
+  return <div className="mt-2 space-y-2 text-sm text-slate-300">
+    <p>To do on Instagram, then press Done:</p>
+    <ol className="list-inside list-decimal space-y-1">
+      {following || pending ? <li><b>{pending ? "Cancel the request" : "Unfollow"}</b> on their profile.</li> : null}
+      <li><b>Remove them as a follower:</b> open your followers, paste the name into the search box and click Remove.</li>
+    </ol>
+    <div className="flex gap-2">
+      <Button disabled={busy} onClick={() => void openFollowers()}><Users size={16} />Copy name and open my followers</Button>
+      {showingFollowers ? <Button look="quiet" onClick={showProfile}>Back to their profile</Button> : null}
+    </div>
   </div>;
 }
 

@@ -1,4 +1,5 @@
 import { isDeletedAccount } from "./instagram";
+import { isConnected } from "./library";
 import type { Account, ImportRecord, Suggestion } from "./types";
 
 export type ListId = "notFollowingBack" | "stoppedFollowingYou" | "pending" | "mutual" | "following" | "unavailable";
@@ -42,7 +43,7 @@ export function accountsInList(id: ListId, everyone: Account[], lastImport?: Imp
 
 /** Decisions that still need you to do something on Instagram. */
 export function accountsToDo(accounts: Account[]): Account[] {
-  return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && (a.following || a.pending) && !isUnavailable(a));
+  return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && isConnected(a) && !isUnavailable(a));
 }
 
 /** Suggestions still worth showing: for accounts in your lists that you have not decided on yourself. */

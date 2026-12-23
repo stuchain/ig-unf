@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
-import { EXPORT_PAGE_URL, isDeletedAccount, profileUrl } from "../shared/instagram";
+import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
 import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
@@ -104,9 +104,10 @@ export class AppService implements Api {
 
   // Decisions
 
-  async decide(username: string, decision: keyof typeof DECISION_LABELS): Promise<AccountChange> {
+  async decide(username: string, decision: keyof typeof DECISION_LABELS, removeFollower = false): Promise<AccountChange> {
     if (!Object.hasOwn(DECISION_LABELS, decision)) throw new Error("Unknown decision.");
-    return this.changeAccount(username, (account) => decide(account, decision), `${DECISION_LABELS[decision]} @${username}`);
+    const both = decision === "remove" && removeFollower === true;
+    return this.changeAccount(username, (account) => decide(account, decision, both), `${both ? "Unfollow and remove" : DECISION_LABELS[decision]} @${username}`);
   }
 
   async setDone(username: string, done: boolean): Promise<AccountChange> {
@@ -136,6 +137,10 @@ export class AppService implements Api {
   async openProfile(username: string): Promise<void> {
     const { browser } = this.library.settings;
     await openInBrowser(browser, profileUrl(this.account(username).username), this.platform.openDefaultBrowser);
+  }
+
+  async openFollowers(): Promise<void> {
+    await openInBrowser(this.library.settings.browser, followersUrl(this.library.imports[0]?.owner), this.platform.openDefaultBrowser);
   }
 
   async openExportPage(): Promise<void> {

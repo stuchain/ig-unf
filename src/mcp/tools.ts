@@ -24,6 +24,7 @@ const describe = (account: Account) => ({
   closeFriend: account.closeFriend || undefined,
   favorite: account.favorite || undefined,
   decision: account.decision,
+  alsoRemoveAsFollower: account.removeFollower,
   done: account.done || undefined,
   note: account.note
 });

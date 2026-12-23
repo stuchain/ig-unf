@@ -99,7 +99,7 @@ async function forwardShortcut(window: BrowserWindow, pane: WebContents, input: 
   if (input.type !== "keyDown" || input.isAutoRepeat || input.alt) return;
   const key = input.key.toLowerCase();
   const command = input.control || input.meta;
-  if (command ? key !== "z" || input.shift : !/^[123akrmsdx]$/.test(key)) return;
+  if (command ? key !== "z" || input.shift : !/^[123afkrmsdx]$/.test(key)) return;
   const typing = await pane.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code: IS_TYPING }]).catch(() => true);
   if (typing === false && !window.isDestroyed()) window.webContents.send("ig-unf:shortcut", command ? "undo" : key);
 }

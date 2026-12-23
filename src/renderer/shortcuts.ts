@@ -12,11 +12,13 @@ export function handleShortcut(key: string): void {
   if (queue === "todo") {
     if (key === "d") void finish();
     if (key === "1" || key === "k") void decide("keep");
+    if (key === "f") void decide("remove", true);
     return;
   }
   if (key === "a") return void acceptSuggestion();
   if (key === "1" || key === "k") void decide("keep");
   if (key === "2" || key === "r") void decide("remove");
+  if (key === "f") void decide("remove", true);
   if (key === "3" || key === "m") void decide("mute");
 }
 

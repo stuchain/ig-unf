@@ -16,6 +16,8 @@ export interface Account {
   favorite?: boolean;
   decision?: Decision;
   decidedAt?: string;
+  /** With the decision "remove": also remove them from your own followers. */
+  removeFollower?: boolean;
   /** The decided action was carried out on Instagram. */
   done?: boolean;
   doneAt?: string;

@@ -18,7 +18,7 @@ It never clicks anything on Instagram. You do the unfollowing yourself, and the 
 1. **Get your lists.** Press **Get my list from Instagram**. The app opens Instagram's export page and shows what to pick: only *Followers and following*, for *All time*. Instagram can take a while to prepare it.
 2. **Import.** Download the zip. The app notices it in your Downloads folder and offers to import it. You can also drop the zip (or the unzipped folder) on the window, or choose it yourself. You see the numbers and any warnings before anything changes.
 3. **Review a list.** Each profile opens in the window or in your browser. Skipped accounts come back at the end. Close friends and favourites are marked and need a second press to unfollow.
-4. **To do on Instagram.** Go through what you decided, do it on Instagram, and press **Done**.
+4. **To do on Instagram.** Go through what you decided, do it on Instagram, and press **Done**. To remove someone from your followers, the app copies their name and opens your followers list, where you paste it and click Remove.
 
 Next time, import a new export. Decisions are kept, changes since the last export are listed, and unfollows you have finished are ticked off.
 
@@ -26,6 +26,7 @@ Next time, import a new export. Decisions are kept, changes since the last expor
 |-----|--------|
 | `K` or `1` | Keep |
 | `R` or `2` | Unfollow, or cancel a pending request |
+| `F` | Unfollow, and also remove them from your followers (only for people who follow you) |
 | `M` or `3` | Mute |
 | `S` | Skip |
 | `A` | Approve what Claude suggests |

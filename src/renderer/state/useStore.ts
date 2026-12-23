@@ -33,6 +33,9 @@ interface Store {
   /** A close friend or favourite you pressed Unfollow on once. */
   confirming: string | null;
 
+  /** The Instagram side shows your own followers instead of the current profile. */
+  showingFollowers: boolean;
+
   /** Unavailable profiles the app has just moved past by itself. */
   unavailableInRow: number;
   /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
@@ -49,7 +52,9 @@ interface Store {
   openQueue(queue: Queue): void;
   setSort(sort: SortOrder): void;
   select(username: string): void;
-  decide(decision: Decision): Promise<void>;
+  decide(decision: Decision, removeFollower?: boolean): Promise<void>;
+  openFollowers(): Promise<void>;
+  showProfile(): void;
   finish(): Promise<void>;
   setDone(username: string, done: boolean): Promise<void>;
   skip(): void;
@@ -107,7 +112,7 @@ export const useStore = create<Store>((set, get) => {
   };
   const moveTo = (username: string | null) => {
     if (username === get().current) return;
-    set({ current: username, confirming: null });
+    set({ current: username, confirming: null, showingFollowers: false });
     if (username && get().browser !== "embedded") void api.openProfile(username).catch((error) => set({ error: messageOf(error) }));
   };
   const advance = () => {
@@ -119,7 +124,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
-    current: null, skipped: new Set(), confirming: null, unavailableInRow: 0, trusted: new Set(), suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
+    current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => { applyState(await api.getState()); set({ ready: true }); }),
     show: (view) => set({ view }),
@@ -144,17 +149,18 @@ export const useStore = create<Store>((set, get) => {
     },
     select: (username) => moveTo(username),
 
-    async decide(decision) {
+    async decide(decision, removeFollower = false) {
       const { current, accounts, confirming, queue } = get();
       const account = current ? accounts[current] : undefined;
-      if (!account) return;
+      // Someone who doesn't follow you can't be removed as a follower.
+      if (!account || (removeFollower && !account.follower)) return;
       const isProtected = account.closeFriend || account.favorite;
       if (decision === "remove" && isProtected && account.decision !== "remove" && confirming !== account.username) {
         set({ confirming: account.username });
         return;
       }
       await run(async () => {
-        applyChange(await api.decide(account.username, decision));
+        applyChange(await api.decide(account.username, decision, removeFollower));
         set({ confirming: null, unavailableInRow: 0 });
         if (queue !== "todo" || decision === "keep") advance();
       });
@@ -207,6 +213,14 @@ export const useStore = create<Store>((set, get) => {
 
     setBrowser: (browser) => run(async () => { set({ browser: (await api.updateSettings({ browser })).browser }); }),
     openProfile: () => run(async () => { const { current } = get(); if (current) await api.openProfile(current); }),
+    openFollowers: () => run(async () => {
+      const { current, browser } = get();
+      if (!current) return;
+      // Ready to paste into the search box of the followers list. Opening the list matters more than the copy.
+      await navigator.clipboard.writeText(current).catch(() => undefined);
+      if (browser === "embedded") set({ showingFollowers: true }); else await api.openFollowers();
+    }),
+    showProfile: () => set({ showingFollowers: false }),
     getExport: () => run(async () => {
       set({ view: "getExport" });
       if (get().browser !== "embedded") await api.openExportPage();
