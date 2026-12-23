@@ -16,7 +16,7 @@ const METHODS: Record<keyof Api, true> = {
   getState: true, pickExport: true, previewExport: true, confirmImport: true, getDownloadOffer: true, dismissDownload: true,
   decide: true, setDone: true, setUnavailable: true, undo: true, openProfile: true, openFollowers: true, openExportPage: true, updateSettings: true,
   pickWorkbook: true, openEarlierWorkbook: true, chooseWorkbookColumn: true, applyWorkbook: true, exportWorkbook: true,
-  getSuggestions: true, clearSuggestions: true, connectClaude: true, getUpdate: true, installUpdate: true
+  getSuggestions: true, clearSuggestions: true, connectClaude: true, getUpdate: true, checkForUpdate: true, restartToUpdate: true, openReleasePage: true
 };
 function isApiMethod(name: string): name is keyof Api {
   return Object.hasOwn(METHODS, name);

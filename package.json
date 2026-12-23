@@ -1,6 +1,6 @@
 {
   "name": "ig-unf",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
@@ -27,6 +27,7 @@
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "htmlparser2": "^12.0.0",
+    "js-yaml": "^4.3.3",
     "jszip": "^3.10.2",
     "yauzl": "^3.4.0"
   },
@@ -36,6 +37,7 @@
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^24.19.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -93,6 +95,13 @@
             "arm64",
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         }
       ],
       "category": "public.app-category.utilities",
@@ -109,9 +118,8 @@
       "artifactName": "ig-unf-${version}.${ext}"
     },
     "publish": {
-      "provider": "github",
-      "owner": "stuchain",
-      "repo": "ig-unf"
+      "provider": "generic",
+      "url": "https://github.com/stuchain/ig-unf/releases/latest/download"
     }
   }
 }

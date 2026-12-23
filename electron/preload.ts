@@ -13,6 +13,7 @@ const bridge: Bridge = {
   pathForFile: (file) => webUtils.getPathForFile(file),
   onDownload: (listener) => subscribe("ig-unf:download", listener),
   onUnavailable: (listener) => subscribe("ig-unf:unavailable", listener),
+  onUpdate: (listener) => subscribe("ig-unf:update", listener),
   onShortcut: (listener) => subscribe("ig-unf:shortcut", listener)
 };
 contextBridge.exposeInMainWorld("igUnf", bridge);

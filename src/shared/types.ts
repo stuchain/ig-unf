@@ -124,11 +124,18 @@ export interface WorkbookPreview {
   warnings: string[];
 }
 
-/** A newer version of the app. */
-export interface AppUpdate {
-  version: string;
-  /** "restart" installs by itself; "drag" opens the disk image for you to drag into Applications. */
-  install: "restart" | "drag";
+/** Where the app is with finding and installing a new version of itself. */
+export interface UpdateState {
+  /** "off" when this copy never updates; "manual" when a new version exists but can't be installed by the app. */
+  status: "off" | "idle" | "checking" | "up-to-date" | "downloading" | "ready" | "manual" | "failed";
+  currentVersion: string;
+  /** The new version, once one is found. */
+  version?: string;
+  notes?: string;
+  /** 0 to 100, while downloading. */
+  progress?: number;
+  /** What failed. */
+  problem?: "check" | "download" | "install";
 }
 
 export interface DownloadOffer {

@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run typecheck
+      - run: node scripts/release-notes.mjs "$(node -p "require('./package.json').version")"
+        shell: bash
       - run: npm test
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:app
@@ -61,6 +63,11 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 release/mac-arm64/ig-unf.app
           codesign --verify --deep --strict --verbose=2 release/mac/ig-unf.app
+      - name: Replace a real app with the packaged update
+        if: runner.os == 'macOS'
+        run: npx vitest run src/main/updates/macInstaller.test.ts
+        env:
+          IG_UNF_RELEASE: ${{ github.workspace }}/release
       - name: Open the packaged app
         shell: bash
         run: npx playwright test -g "shows problems"
@@ -91,6 +98,7 @@ jobs:
           path: |
             release/latest*.yml
             release/*.blockmap
+            release/*-mac-*.zip
           if-no-files-found: error
 
   # A new version number on master becomes a release, which installed apps then offer.
@@ -117,4 +125,8 @@ jobs:
           path: files
           merge-multiple: true
       - if: steps.version.outputs.new == 'true'
-        run: gh release create "${{ steps.version.outputs.tag }}" files/* --target "$GITHUB_SHA" --title "ig-unf ${{ steps.version.outputs.tag }}" --generate-notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          node scripts/release-notes.mjs "${TAG#v}" > notes.md
+          gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "ig-unf $TAG" --notes-file notes.md
