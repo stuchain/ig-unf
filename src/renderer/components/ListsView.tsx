@@ -2,6 +2,7 @@ import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
 import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
 import { useStore } from "../state/useStore";
 import { Button, formatDate } from "./ui";
+import { AboutVersion } from "./Updates";
 
 export function ListsView() {
   const { lastImport } = useStore();
@@ -10,6 +11,7 @@ export function ListsView() {
     {lastImport ? <><Suggestions /><Lists /><Changes /><ImportAgain /></> : <Welcome />}
     <ExcelActions />
     <ClaudeConnection />
+    <AboutVersion />
   </div>;
 }
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, AppUpdate, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, WorkbookPreview } from "../../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, UpdateState, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
@@ -41,7 +41,7 @@ interface Store {
   /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
   trusted: ReadonlySet<string>;
 
-  update: AppUpdate | null;
+  update: UpdateState | null;
   suggestions: Suggestion[];
   offer: DownloadOffer | null;
   exportPreview: ExportPreview | null;
@@ -77,8 +77,10 @@ interface Store {
   chooseWorkbookColumn(column: number): Promise<void>;
   applyWorkbook(): Promise<void>;
   exportWorkbook(): Promise<void>;
-  checkUpdate(): Promise<void>;
-  installUpdate(): Promise<void>;
+  showUpdate(state: UpdateState): void;
+  checkForUpdate(): Promise<void>;
+  restartToUpdate(): Promise<void>;
+  openReleasePage(): Promise<void>;
   loadSuggestions(): Promise<void>;
   acceptSuggestion(): Promise<void>;
   clearSuggestions(): Promise<void>;
@@ -129,7 +131,7 @@ export const useStore = create<Store>((set, get) => {
     ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
     current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
-    load: () => run(async () => { applyState(await api.getState()); set({ ready: true }); }),
+    load: () => run(async () => { applyState(await api.getState()); set({ ready: true, update: await api.getUpdate() }); }),
     show: (view) => set({ view }),
     dismissMessage: () => set({ error: undefined, notice: undefined }),
 
@@ -268,11 +270,10 @@ export const useStore = create<Store>((set, get) => {
     }),
     exportWorkbook: () => run(async () => { const file = await api.exportWorkbook(); if (file) set({ notice: `Saved to ${file}` }); }),
 
-    async checkUpdate() {
-      const update = await api.getUpdate().catch(() => null);
-      if (update?.version !== get().update?.version) set({ update });
-    },
-    installUpdate: () => run(async () => { await api.installUpdate(); }),
+    showUpdate: (update) => set({ update }),
+    checkForUpdate: () => run(() => api.checkForUpdate()),
+    restartToUpdate: () => run(() => api.restartToUpdate()),
+    openReleasePage: () => run(() => api.openReleasePage()),
 
     async loadSuggestions() {
       // Runs in the background, like looking for downloads.

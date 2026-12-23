@@ -1,52 +1,62 @@
+import { execFile } from "node:child_process";
 import path from "node:path";
-import { app, net, shell } from "electron";
+import { promisify } from "node:util";
+import { app, net } from "electron";
 import { autoUpdater } from "electron-updater";
-import { downloadMacUpdate, type ReleaseFile } from "../src/main/macUpdate";
-import type { AppUpdate } from "../src/shared/types";
+import { findReplaceableApp, prepareMacUpdate, swapAfterExit } from "../src/main/updates/macInstaller";
+import { Updater, type Installer } from "../src/main/updates/updater";
+import type { UpdateState } from "../src/shared/types";
 
-const RELEASES = "https://github.com/stuchain/ig-unf/releases/download";
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const run = promisify(execFile);
+const fetch = (url: string, init?: RequestInit) => net.fetch(url, init);
 
-/** Looks for new versions in the background. The window asks for `current` and offers it when there is one. */
-export class Updates {
-  current: AppUpdate | null = null;
-  private macFiles: ReleaseFile[] = [];
+export function createUpdater(onChange: (state: UpdateState) => void): Updater {
+  const folder = path.join(app.getPath("userData"), "updates");
+  const installer = !app.isPackaged ? undefined
+    : process.platform === "win32" ? windowsInstaller()
+    : process.platform === "darwin" ? macInstaller(folder)
+    : undefined;
+  return new Updater({ version: app.getVersion(), folder, installer, fetch, onChange, quit: () => app.quit() });
+}
 
-  start(): void {
-    if (!app.isPackaged || !["win32", "darwin"].includes(process.platform)) return;
-    const isMac = process.platform === "darwin";
-    autoUpdater.logger = null;
-    // Windows: downloaded in the background, installed on restart or when you close the app.
-    autoUpdater.autoDownload = !isMac;
-    autoUpdater.autoInstallOnAppQuit = !isMac;
-    // Being offline or GitHub being down is no reason to interrupt; the next check tries again.
-    autoUpdater.on("error", () => undefined);
-    if (isMac) {
-      autoUpdater.on("update-available", ({ version, files }) => {
-        this.macFiles = files;
-        this.current = { version, install: "drag" };
+function windowsInstaller(): Installer {
+  // The Updater chooses the version and the moment. electron-updater downloads, checks and runs the installer.
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.logger = null;
+  let onProgress: (percent: number) => void = () => undefined;
+  autoUpdater.on("download-progress", ({ percent }) => onProgress(Math.floor(percent)));
+  // Failures also reject the calls below. Without a listener this event would crash the app.
+  autoUpdater.on("error", () => undefined);
+  return {
+    async prepare(version, releaseUrl, progress) {
+      onProgress = progress;
+      autoUpdater.setFeedURL({ provider: "generic", url: releaseUrl });
+      const found = await autoUpdater.checkForUpdates();
+      if (found?.updateInfo.version !== version) throw new Error("The release's files are for a different version.");
+      await autoUpdater.downloadUpdate();
+      return true;
+    },
+    async install(reopen) { autoUpdater.quitAndInstall(true, reopen); }
+  };
+}
+
+function macInstaller(folder: string): Installer {
+  let swap: { currentApp: string; newApp: string } | undefined;
+  return {
+    async prepare(version, releaseUrl, onProgress) {
+      const currentApp = await findReplaceableApp(app.getPath("exe"));
+      if (!currentApp) return false;
+      // The Intel version running on an Apple chip is replaced by the faster Apple one.
+      const arch = process.arch === "arm64" || app.runningUnderARM64Translation ? "arm64" : "x64";
+      const newApp = await prepareMacUpdate({
+        version, arch, releaseUrl, folder: path.join(folder, "download"), systemVersion: process.getSystemVersion(), fetch, run, onProgress
       });
-    } else {
-      autoUpdater.on("update-downloaded", ({ version }) => { this.current = { version, install: "restart" }; });
+      swap = { currentApp, newApp };
+      return true;
+    },
+    async install(reopen) {
+      if (swap) await swapAfterExit({ folder, pid: process.pid, ...swap, reopen });
     }
-    const check = () => void autoUpdater.checkForUpdates().catch(() => undefined);
-    check();
-    setInterval(check, CHECK_EVERY_MS);
-  }
-
-  async install(): Promise<void> {
-    if (!this.current) throw new Error("There is no new version to install.");
-    if (this.current.install === "restart") {
-      setImmediate(() => autoUpdater.quitAndInstall(true, true));
-      return;
-    }
-    const image = await downloadMacUpdate({
-      releaseUrl: `${RELEASES}/v${this.current.version}`, files: this.macFiles, arch: process.arch,
-      folder: path.join(app.getPath("temp"), "ig-unf-update"), fetch: (url) => net.fetch(url)
-    });
-    const problem = await shell.openPath(image);
-    if (problem) throw new Error(`The new version could not be opened: ${problem}`);
-    // macOS can't replace an app that is still open.
-    setTimeout(() => app.quit(), 1000);
-  }
+  };
 }

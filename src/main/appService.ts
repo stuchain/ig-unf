@@ -5,7 +5,7 @@ import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, AppUpdate, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -14,6 +14,7 @@ import { writeWorkbook } from "./excel/writeWorkbook";
 import { readExport } from "./export/readExport";
 import { LibraryStore } from "./library/libraryStore";
 import { readSuggestions, writeSuggestions } from "./library/suggestions";
+import type { Updater } from "./updates/updater";
 
 /** The parts that need Electron, so the rest can be tested without it. */
 export interface Platform {
@@ -23,7 +24,7 @@ export interface Platform {
   /** The packed Claude connection (dist-mcp/server.js). */
   claudeServerFile: string;
   version: string;
-  updates: { readonly current: AppUpdate | null; install(): Promise<void> };
+  updater: Pick<Updater, "getState" | "check" | "restart" | "releasePage">;
   openFile(file: string): Promise<void>;
   pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
@@ -222,13 +223,21 @@ export class AppService implements Api {
 
   // New versions
 
-  async getUpdate(): Promise<AppUpdate | null> {
-    return this.platform.updates.current;
+  async getUpdate(): Promise<UpdateState> {
+    return this.platform.updater.getState();
   }
 
-  async installUpdate(): Promise<void> {
-    await this.whenSaved();
-    await this.platform.updates.install();
+  async checkForUpdate(): Promise<void> {
+    // The window follows a download through its own messages, so don't make it wait.
+    void this.platform.updater.check();
+  }
+
+  async restartToUpdate(): Promise<void> {
+    this.platform.updater.restart();
+  }
+
+  async openReleasePage(): Promise<void> {
+    await this.platform.openDefaultBrowser(this.platform.updater.releasePage);
   }
 
   private async previewWorkbook(filePath: string, column?: number): Promise<WorkbookPreview> {

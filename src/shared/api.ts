@@ -1,4 +1,4 @@
-import type { AccountChange, AppState, AppUpdate, Decision, DownloadOffer, ExportPreview, Settings, Suggestion, WorkbookPreview } from "./types";
+import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, Settings, Suggestion, UpdateState, WorkbookPreview } from "./types";
 
 /**
  * Everything the window can ask the main process to do. This is the only definition:
@@ -29,8 +29,11 @@ export interface Api {
   clearSuggestions(): Promise<void>;
   /** Creates the Claude extension and opens it. Returns where it was saved, in case Claude doesn't open. */
   connectClaude(): Promise<string>;
-  getUpdate(): Promise<AppUpdate | null>;
-  installUpdate(): Promise<void>;
+  getUpdate(): Promise<UpdateState>;
+  checkForUpdate(): Promise<void>;
+  /** Closes the app, installs the new version and opens it again. */
+  restartToUpdate(): Promise<void>;
+  openReleasePage(): Promise<void>;
 }
 
 export type ApiResult = { ok: true; value: unknown } | { ok: false; message: string };
@@ -42,6 +45,7 @@ export interface Bridge {
   onDownload(listener: (offer: DownloadOffer) => void): () => void;
   /** Instagram showed its "page isn't available" message for this username. */
   onUnavailable(listener: (username: string) => void): () => void;
+  onUpdate(listener: (state: UpdateState) => void): () => void;
   onShortcut(listener: (key: string) => void): () => void;
 }
 

@@ -236,3 +236,19 @@ test("unfollows someone and removes them as a follower", async () => {
   await expect(page.getByRole("button", { name: "Copy name and open my followers" })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
+
+test("shows a new version with its notes, and Later leaves it waiting", async () => {
+  await open();
+  const send = (state: object) => app.evaluate(({ BrowserWindow }, value) => BrowserWindow.getAllWindows()[0].webContents.send("ig-unf:update", value), { currentVersion: "1.0.0", version: "2.0.0", ...state });
+  await expect(page.getByText(/^ig-unf \d+\.\d+\.\d+/)).toBeVisible();
+  await send({ status: "downloading", progress: 40 });
+  await expect(page.getByText("Downloading version 2.0.0… 40%")).toBeVisible();
+  await send({ status: "ready", notes: "- Something **better**" });
+  await page.getByRole("button", { name: "Version 2.0.0 is ready" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Something better")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Restart now" })).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await dialog.getByRole("button", { name: "Later" }).click();
+  await expect(page.getByRole("button", { name: "Version 2.0.0 is ready" })).toBeVisible();
+});

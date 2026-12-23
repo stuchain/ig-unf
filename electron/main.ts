@@ -5,7 +5,7 @@ import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
 import { setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
-import { Updates } from "./updates";
+import { createUpdater } from "./updates";
 
 const PAGE = path.join(__dirname, "..", "..", "dist", "index.html");
 let mainWindow: BrowserWindow | null = null;
@@ -31,15 +31,14 @@ function createWindow(): void {
 async function start(): Promise<void> {
   await app.whenReady();
   const downloadsFolder = (!app.isPackaged && process.env.IG_UNF_DOWNLOADS) || app.getPath("downloads");
-  const updates = new Updates();
-  updates.start();
+  const updater = createUpdater((state) => mainWindow?.webContents.send("ig-unf:update", state));
   const service = await AppService.start({
     dataFolder: app.getPath("userData"),
     downloadsFolder,
     suggestionsFile: (!app.isPackaged && process.env.IG_UNF_SUGGESTIONS) || defaultSuggestionsFile(),
     claudeServerFile: path.join(__dirname, "..", "..", "dist-mcp", "server.js"),
     version: app.getVersion(),
-    updates,
+    updater,
     async openFile(file) {
       // An empty answer means it opened. Otherwise show the file, so it can be dragged into Claude.
       if (await shell.openPath(file)) shell.showItemInFolder(file);
@@ -58,13 +57,22 @@ async function start(): Promise<void> {
     if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return { ok: false, message: "Unknown request." };
     return dispatch(service, method, args);
   });
+  let closing: "no" | "finishing" | "yes" = "no";
   app.on("before-quit", (event) => {
-    if (!service.isSaving) return;
+    if (closing === "yes" || (closing === "no" && !service.isSaving && !updater.isReady)) return;
+    // Hold the close until decisions are saved and a waiting new version is handed to its installer.
     event.preventDefault();
-    void service.whenSaved().then(() => app.quit());
+    if (closing === "finishing") return;
+    closing = "finishing";
+    void service.whenSaved().then(() => {
+      // From here on the app may close: the Windows installer asks it to.
+      closing = "yes";
+      return updater.installAtQuit();
+    }).catch((error: unknown) => console.error("Update not installed:", error)).then(() => app.quit());
   });
   setUpPaneDownloads(downloadsFolder, (offer) => mainWindow?.webContents.send("ig-unf:download", offer));
   createWindow();
+  void updater.start();
   app.on("activate", () => { if (!mainWindow) createWindow(); });
 }
 

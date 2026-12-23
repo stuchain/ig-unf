@@ -17,7 +17,7 @@ const data = () => path.join(dir, "data");
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
   platform = {
-    suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updates: { current: null, install: vi.fn(async () => undefined) }, openFile: vi.fn(async () => undefined),
+    suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updater: { getState: () => ({ status: "off", currentVersion: "1.2.3" }), check: vi.fn(), restart: vi.fn(), releasePage: "" }, openFile: vi.fn(async () => undefined),
     dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined) };
   service = await AppService.start(platform);
 });

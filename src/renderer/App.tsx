@@ -8,13 +8,14 @@ import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportD
 import { ListsView } from "./components/ListsView";
 import { ReviewView } from "./components/ReviewView";
 import { Button, selectClass } from "./components/ui";
+import { UpdateStatus } from "./components/Updates";
 import { handleShortcut, onKeyDown } from "./shortcuts";
 import { useStore } from "./state/useStore";
 
 const CHECK_MS = 5000;
 
 export function App() {
-  const { ready, view, load, checkDownloads, loadSuggestions, checkUpdate, receiveDownload, profileUnavailable } = useStore();
+  const { ready, view, load, checkDownloads, loadSuggestions, showUpdate, receiveDownload, profileUnavailable } = useStore();
   const drop = useExportDrop();
 
   useEffect(() => { void load(); }, [load]);
@@ -27,22 +28,22 @@ export function App() {
     const stopDownloads = bridge().onDownload(receiveDownload);
     const stopShortcuts = bridge().onShortcut(handleShortcut);
     const stopUnavailable = bridge().onUnavailable((username) => void profileUnavailable(username));
-    return () => { stopDownloads(); stopShortcuts(); stopUnavailable(); };
-  }, [ready, receiveDownload, profileUnavailable]);
+    const stopUpdates = bridge().onUpdate(showUpdate);
+    return () => { stopDownloads(); stopShortcuts(); stopUnavailable(); stopUpdates(); };
+  }, [ready, receiveDownload, profileUnavailable, showUpdate]);
   useEffect(() => {
-    // Look for new downloads, suggestions and versions, but not in the middle of a review.
+    // Look for new downloads and suggestions, but not in the middle of a review.
     if (!ready || view === "review") return;
-    const check = () => { void checkDownloads(); void loadSuggestions(); void checkUpdate(); };
+    const check = () => { void checkDownloads(); void loadSuggestions(); };
     check();
     const timer = setInterval(() => { if (!document.hidden) check(); }, CHECK_MS);
     return () => clearInterval(timer);
-  }, [ready, view, checkDownloads, loadSuggestions, checkUpdate]);
+  }, [ready, view, checkDownloads, loadSuggestions]);
 
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />
     <Message />
     {ready ? <main className="flex min-h-0 flex-1 flex-col">
-      {view === "review" ? null : <UpdateStrip />}
       {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
     </main> : null}
     <ExportPreviewDialog />
@@ -63,6 +64,7 @@ function Header() {
       <Button look="quiet" className={tab(inTodo)} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
     </nav>
     <div className="ml-auto flex items-center gap-3">
+      <UpdateStatus />
       <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title="Ctrl+Z. Only changes the app, not Instagram."><Undo2 size={16} />{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</Button>
       <label className="flex items-center gap-2 text-sm text-slate-400">Open profiles in
         <select value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-white`}>
@@ -81,16 +83,6 @@ function Message() {
   return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-4 py-2 text-sm ${error ? "bg-rose-950 text-rose-100" : "bg-emerald-950 text-emerald-100"}`}>
     <span className="break-words">{error ?? notice}</span>
     <button type="button" aria-label="Dismiss" onClick={dismissMessage}><X size={16} /></button>
-  </div>;
-}
-
-function UpdateStrip() {
-  const { update, busy, installUpdate } = useStore();
-  if (!update) return null;
-  return <div role="status" className="flex items-center justify-between gap-4 bg-accent/10 px-4 py-2 text-sm">
-    <span>Version {update.version} is ready. {update.install === "restart" ? "It is also installed when you close the app."
-      : "The app downloads it, opens it and closes. Then drag ig-unf to Applications and choose Replace."}</span>
-    <Button look="primary" disabled={busy} onClick={() => void installUpdate()}>{busy ? "Working…" : update.install === "restart" ? "Restart and update" : "Download and open"}</Button>
   </div>;
 }
 
