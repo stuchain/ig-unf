@@ -1,94 +1,111 @@
-import { useEffect } from "react";
-import { Sparkles } from "lucide-react";
-import { ImportPanel } from "./components/ImportPanel";
-import { ProgressPanel } from "./components/ProgressPanel";
-import { RunControls } from "./components/RunControls";
-import { FollowerPreviewTable } from "./components/FollowerPreviewTable";
-import { EmbeddedInstagramPanel } from "./components/EmbeddedInstagramPanel";
-import { useRunnerStore } from "./state/useRunnerStore";
+import { useEffect, useState, type DragEvent } from "react";
+import { Undo2, X } from "lucide-react";
+import { accountsToDo } from "../shared/lists";
+import type { BrowserType } from "../shared/types";
+import { bridge } from "./api";
+import { GetExportView } from "./components/GetExportView";
+import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportDialogs";
+import { ListsView } from "./components/ListsView";
+import { ReviewView } from "./components/ReviewView";
+import { Button, selectClass } from "./components/ui";
+import { handleShortcut, onKeyDown } from "./shortcuts";
+import { useStore } from "./state/useStore";
+
+const DOWNLOAD_CHECK_MS = 5000;
 
 export function App() {
-  const { browser, session, setBrowser, hydrate, loading } = useRunnerStore();
+  const { ready, view, load, checkDownloads, receiveDownload } = useStore();
+  const drop = useExportDrop();
 
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    void hydrate();
-  }, [hydrate]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (loading) return;
-      if (event.target instanceof HTMLElement && (event.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(event.target.tagName))) return;
-      const key = event.key.toLowerCase();
-      const { session, decision, skip, pause, resume, undo, undoLabel } = useRunnerStore.getState();
-      if (!session) return;
-      if ((event.ctrlKey || event.metaKey) && key === "z") {
-        event.preventDefault();
-        if (undoLabel) void undo();
-        return;
-      }
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      if (key === "u") { void resume(); return; }
-      if (session.state === "paused" || !session.rows[session.currentIndex]) return;
-      if (key === "1" || key === "k") void decision("keep");
-      if (key === "2" || key === "r") void decision("remove");
-      if (key === "3" || key === "m") void decision("mute");
-      if (key === "s") void skip();
-      if (key === "p") void pause();
-    };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loading]);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const stopDownloads = bridge().onDownload(receiveDownload);
+    const stopShortcuts = bridge().onShortcut(handleShortcut);
+    return () => { stopDownloads(); stopShortcuts(); };
+  }, [ready, receiveDownload]);
+  useEffect(() => {
+    // Only look at the Downloads folder on the screens where an import makes sense.
+    if (!ready || view === "review") return;
+    void checkDownloads();
+    const timer = setInterval(() => { if (!document.hidden) void checkDownloads(); }, DOWNLOAD_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [ready, view, checkDownloads]);
 
-  return (
-    <main className="min-h-screen p-6">
-      <header className="mb-6 flex items-center justify-between rounded-2xl border border-white/10 bg-black/30 p-5">
-        <div>
-          <p className="text-xs uppercase tracking-widest text-accent">ig-unf</p>
-          <h1 className="mt-1 text-3xl font-bold">Instagram follower triage</h1>
-        </div>
-        <div className="flex items-center gap-3">
-          <Sparkles className="text-accent" />
-          <select
-            aria-label="Browser"
-            disabled={loading}
-            value={browser}
-            onChange={(event) => setBrowser(event.target.value as typeof browser)}
-            className="rounded-xl border border-white/20 bg-slate-900 px-3 py-2"
-          >
-            <option value="chrome">Chrome</option>
-            <option value="brave">Brave</option>
-            <option value="firefox">Firefox</option>
-            <option value="edge">Edge</option>
-            <option value="embedded">Embedded</option>
-          </select>
-        </div>
-      </header>
+  return <div className="flex h-screen flex-col" {...drop.handlers}>
+    <Header />
+    <Message />
+    {ready ? <main className="flex min-h-0 flex-1 flex-col">
+      {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
+    </main> : null}
+    <ExportPreviewDialog />
+    <WorkbookPreviewDialog />
+    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-black/70 text-xl font-semibold">Drop the export here</div> : null}
+  </div>;
+}
 
-      {session ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <div className="space-y-4 xl:col-span-2">
-            {browser === "embedded" ? <EmbeddedInstagramPanel /> : <section className="glass rounded-2xl p-5">
-              <h2 className="text-lg font-semibold">External browser</h2>
-              <p className="mt-2 text-sm text-slate-400">Profiles open in your selected browser. Record decisions here, complete actions in Instagram, then check Done.</p>
-            </section>}
-            <FollowerPreviewTable />
-          </div>
-          <div className="space-y-4 xl:col-span-1">
-            <ImportPanel />
-            <RunControls />
-            <ProgressPanel />
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <div className="space-y-4 xl:col-span-2">
-            <ImportPanel />
-          </div>
-          <div className="space-y-4">
-            <RunControls />
-          </div>
-        </div>
-      )}
-    </main>
-  );
+function Header() {
+  const { view, queue, accounts, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
+  const todo = accountsToDo(Object.values(accounts)).length;
+  const tab = (active: boolean) => (active ? "bg-white/10 text-white" : "");
+  const inTodo = view === "review" && queue === "todo";
+  return <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2">
+    <span className="mr-3 font-semibold text-accent">ig-unf</span>
+    <nav className="flex gap-1">
+      <Button look="quiet" className={tab(!inTodo)} onClick={() => show("lists")}>Lists</Button>
+      <Button look="quiet" className={tab(inTodo)} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
+    </nav>
+    <div className="ml-auto flex items-center gap-3">
+      <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title="Ctrl+Z. Only changes the app, not Instagram."><Undo2 size={16} />{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</Button>
+      <label className="flex items-center gap-2 text-sm text-slate-400">Open profiles in
+        <select value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-white`}>
+          <option value="embedded">This window</option><option value="default">Default browser</option><option value="chrome">Chrome</option>
+          <option value="brave">Brave</option><option value="firefox">Firefox</option><option value="edge">Edge</option>
+        </select>
+      </label>
+    </div>
+  </header>;
+}
+
+/** Errors and results, shown on every screen. */
+function Message() {
+  const { error, notice, dismissMessage } = useStore();
+  if (!error && !notice) return null;
+  return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-4 py-2 text-sm ${error ? "bg-rose-950 text-rose-100" : "bg-emerald-950 text-emerald-100"}`}>
+    <span className="break-words">{error ?? notice}</span>
+    <button type="button" aria-label="Dismiss" onClick={dismissMessage}><X size={16} /></button>
+  </div>;
+}
+
+function OfferStrip() {
+  const { offer, busy, previewExport } = useStore();
+  if (!offer) return null;
+  return <div role="status" className="flex items-center justify-between gap-4 bg-accent/10 px-4 py-2 text-sm">
+    <span className="break-all">Your export is in Downloads: {offer.fileName}</span>
+    <Button look="primary" disabled={busy} onClick={() => void previewExport(offer.path)}>Import this</Button>
+  </div>;
+}
+
+/** Lets you drop the zip, or its unzipped folder, anywhere on the window. */
+function useExportDrop() {
+  const previewExport = useStore((s) => s.previewExport);
+  const [active, setActive] = useState(false);
+  const hasFile = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+  return {
+    active,
+    handlers: {
+      onDragOver(event: DragEvent) { if (hasFile(event)) { event.preventDefault(); setActive(true); } },
+      onDragLeave(event: DragEvent) { if (!event.relatedTarget) setActive(false); },
+      onDrop(event: DragEvent) {
+        event.preventDefault();
+        setActive(false);
+        const file = event.dataTransfer.files[0];
+        if (file) void previewExport(bridge().pathForFile(file));
+      }
+    }
+  };
 }

@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" || exit 1
 
 echo "=========================================="
-echo "  ig-unf - Instagram follower triage"
+echo "  ig-unf - review who you follow"
 echo "=========================================="
 echo ""
 
@@ -37,7 +37,7 @@ fi
 
 echo ""
 echo "[STEP] Starting app..."
-npm run dev
+npm start
 status=$?
 if [ "$status" -ne 0 ]; then
   echo "[ERROR] App failed to start (exit $status)."

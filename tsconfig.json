@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "electron", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "electron", "tests", "*.config.ts", "*.config.mts"]
 }
