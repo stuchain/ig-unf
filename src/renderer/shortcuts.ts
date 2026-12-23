@@ -2,11 +2,13 @@ import { useStore } from "./state/useStore";
 
 /** Handles one key, pressed in the app or passed on from the Instagram pane. */
 export function handleShortcut(key: string): void {
-  const { view, queue, exportPreview, workbookPreview, decide, finish, skip, undo } = useStore.getState();
+  const { view, queue, exportPreview, workbookPreview, decide, finish, skip, undo, setUnavailable } = useStore.getState();
   if (exportPreview || workbookPreview) return;
   if (key === "undo") return void undo();
   if (view !== "review") return;
   if (key === "s") return skip();
+  if (queue === "unavailable") return;
+  if (key === "x") return void setUnavailable(true);
   if (queue === "todo") {
     if (key === "d") void finish();
     if (key === "1" || key === "k") void decide("keep");

@@ -1,6 +1,6 @@
 {
   "name": "ig-unf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
@@ -77,13 +77,22 @@
       "artifactName": "ig-unf-setup-${version}.${ext}"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
       "category": "public.app-category.utilities",
-      "identity": null,
-      "artifactName": "ig-unf-${version}-${arch}.${ext}",
+      "identity": "-",
+      "artifactName": "ig-unf-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "NSDownloadsFolderUsageDescription": "Finds the Instagram export you downloaded."
-      }
+      },
+      "hardenedRuntime": false
     },
     "linux": {
       "target": "AppImage",

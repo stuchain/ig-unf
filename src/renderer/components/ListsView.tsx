@@ -52,9 +52,9 @@ function Lists() {
   const all = Object.values(accounts);
   const lists = LISTS.map((list) => {
     const members = accountsInList(list.id, all, lastImport);
-    return { ...list, total: members.length, left: members.filter((a) => !a.decision).length };
+    return { ...list, total: members.length, left: list.id === "unavailable" ? 0 : members.filter((a) => !a.decision).length };
   });
-  const unfinished = lists.find((list) => list.id === lastList && list.left > 0 && list.left < list.total);
+  const unfinished = lists.find((list) => list.id === lastList && list.left > 0);
   return <section>
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -72,8 +72,8 @@ function Lists() {
           <h2 className="font-medium">{list.title}</h2>
           <p className="text-sm text-slate-400">{list.description}</p>
         </div>
-        <p className="text-sm text-slate-400">{!list.total ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</p>
-        <Button disabled={!list.total} aria-label={`Review: ${list.title}`} onClick={() => openQueue(list.id)}>Review</Button>
+        <p className="text-sm text-slate-400">{!list.total || list.id === "unavailable" ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</p>
+        <Button disabled={!list.total} aria-label={`Review: ${list.title}`} onClick={() => openQueue(list.id)}>{list.id === "unavailable" ? "Look" : "Review"}</Button>
       </li>)}
     </ul>
   </section>;

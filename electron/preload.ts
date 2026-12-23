@@ -12,6 +12,7 @@ const bridge: Bridge = {
   call: (method, args) => ipcRenderer.invoke("ig-unf:call", method, args),
   pathForFile: (file) => webUtils.getPathForFile(file),
   onDownload: (listener) => subscribe("ig-unf:download", listener),
+  onUnavailable: (listener) => subscribe("ig-unf:unavailable", listener),
   onShortcut: (listener) => subscribe("ig-unf:shortcut", listener)
 };
 contextBridge.exposeInMainWorld("igUnf", bridge);

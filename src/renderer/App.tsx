@@ -14,7 +14,7 @@ import { useStore } from "./state/useStore";
 const DOWNLOAD_CHECK_MS = 5000;
 
 export function App() {
-  const { ready, view, load, checkDownloads, receiveDownload } = useStore();
+  const { ready, view, load, checkDownloads, receiveDownload, profileUnavailable } = useStore();
   const drop = useExportDrop();
 
   useEffect(() => { void load(); }, [load]);
@@ -26,8 +26,9 @@ export function App() {
     if (!ready) return;
     const stopDownloads = bridge().onDownload(receiveDownload);
     const stopShortcuts = bridge().onShortcut(handleShortcut);
-    return () => { stopDownloads(); stopShortcuts(); };
-  }, [ready, receiveDownload]);
+    const stopUnavailable = bridge().onUnavailable((username) => void profileUnavailable(username));
+    return () => { stopDownloads(); stopShortcuts(); stopUnavailable(); };
+  }, [ready, receiveDownload, profileUnavailable]);
   useEffect(() => {
     // Only look at the Downloads folder on the screens where an import makes sense.
     if (!ready || view === "review") return;

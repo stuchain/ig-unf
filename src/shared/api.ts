@@ -13,6 +13,7 @@ export interface Api {
   dismissDownload(path: string): Promise<void>;
   decide(username: string, decision: Decision): Promise<AccountChange>;
   setDone(username: string, done: boolean): Promise<AccountChange>;
+  setUnavailable(username: string, unavailable: boolean): Promise<AccountChange>;
   undo(): Promise<AccountChange>;
   openProfile(username: string): Promise<void>;
   openExportPage(): Promise<void>;
@@ -31,6 +32,8 @@ export interface Bridge {
   call(method: string, args: unknown[]): Promise<ApiResult>;
   pathForFile(file: File): string;
   onDownload(listener: (offer: DownloadOffer) => void): () => void;
+  /** Instagram showed its "page isn't available" message for this username. */
+  onUnavailable(listener: (username: string) => void): () => void;
   onShortcut(listener: (key: string) => void): () => void;
 }
 

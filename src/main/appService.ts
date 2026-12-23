@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
-import { EXPORT_PAGE_URL, profileUrl } from "../shared/instagram";
+import { EXPORT_PAGE_URL, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
@@ -66,7 +66,7 @@ export class AppService implements Api {
       id, fileName: data.fileName, exportedAt: data.exportedAt,
       counts: {
         following: data.following.length, followers: data.followers.length, pending: data.pending?.length ?? 0,
-        notFollowingBack: data.following.filter((entry) => !followers.has(entry.username)).length
+        notFollowingBack: data.following.filter((entry) => !followers.has(entry.username) && !isDeletedAccount(entry.username)).length
       },
       changes: applyExport(this.library, data).imports[0].changes,
       warnings: exportWarnings(this.library, data)
@@ -103,6 +103,12 @@ export class AppService implements Api {
 
   async setDone(username: string, done: boolean): Promise<AccountChange> {
     return this.changeAccount(username, (account) => markDone(account, done === true), `${done ? "Done" : "Not done"} @${username}`);
+  }
+
+  async setUnavailable(username: string, unavailable: boolean): Promise<AccountChange> {
+    return this.changeAccount(username, ({ unavailableSince, ...account }) =>
+      (unavailable === true ? { ...account, unavailableSince: unavailableSince ?? new Date().toISOString() } : account),
+      `${unavailable ? "Not available" : "Available"} @${username}`);
   }
 
   async undo(): Promise<AccountChange> {

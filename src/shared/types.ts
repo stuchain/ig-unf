@@ -19,6 +19,8 @@ export interface Account {
   /** The decided action was carried out on Instagram. */
   done?: boolean;
   doneAt?: string;
+  /** When the app saw that Instagram no longer shows this profile. */
+  unavailableSince?: string;
   /** Free text brought over from an Excel decision column. */
   note?: string;
 }

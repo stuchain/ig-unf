@@ -47,6 +47,17 @@ describe("AppService", () => {
     expect((await find("a", await AppService.start(platform)))?.decision).toBeUndefined();
     await expect(service.undo()).rejects.toThrow(/nothing to undo/);
   });
+  it("remembers unavailable profiles across imports, and can undo and clear that", async () => {
+    await importLists(["a"], []);
+    expect((await service.setUnavailable("a", true)).undoLabel).toBe("Not available @a");
+    await service.undo();
+    expect((await find("a"))?.unavailableSince).toBeUndefined();
+    await service.setUnavailable("a", true);
+    await importLists(["a"], [], "instagram-me-2026-12-24-b.zip");
+    expect((await find("a"))?.unavailableSince).toBeDefined();
+    await service.setUnavailable("a", false);
+    expect((await find("a", await AppService.start(platform)))?.unavailableSince).toBeUndefined();
+  });
   it("keeps every decision when they arrive at the same time", async () => {
     const names = Array.from({ length: 20 }, (_, i) => `u${i}`);
     await importLists(names, []);

@@ -14,7 +14,7 @@ export async function dispatch(service: Api, method: unknown, args: unknown): Pr
 /** Spelled out so the window cannot reach anything else on the service. The type makes a missing name an error. */
 const METHODS: Record<keyof Api, true> = {
   getState: true, pickExport: true, previewExport: true, confirmImport: true, getDownloadOffer: true, dismissDownload: true,
-  decide: true, setDone: true, undo: true, openProfile: true, openExportPage: true, updateSettings: true,
+  decide: true, setDone: true, setUnavailable: true, undo: true, openProfile: true, openExportPage: true, updateSettings: true,
   pickWorkbook: true, openEarlierWorkbook: true, chooseWorkbookColumn: true, applyWorkbook: true, exportWorkbook: true
 };
 function isApiMethod(name: string): name is keyof Api {

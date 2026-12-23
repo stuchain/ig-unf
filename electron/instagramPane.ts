@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { session, shell, type BrowserWindow, type Input, type WebContents } from "electron";
-import { isAllowedInPane } from "../src/shared/instagram";
+import { isAllowedInPane, parseUsername } from "../src/shared/instagram";
 import type { DownloadOffer } from "../src/shared/types";
 
 export const PANE_PARTITION = "persist:ig-unf";
@@ -12,7 +12,19 @@ const IS_TYPING = `(() => {
   while (element && element.shadowRoot && element.shadowRoot.activeElement) element = element.shadowRoot.activeElement;
   return Boolean(element && (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "IFRAME", "FRAME"].includes(element.tagName)));
 })()`;
+/**
+ * True when a whole line of the page is Instagram's own "not available" message. Text that merely
+ * contains those words, such as someone's bio, does not count. English and Greek; for other languages
+ * there is a button in the app.
+ */
+const SHOWS_NOT_AVAILABLE = `(() => {
+  const message = /^((sorry, )?(this )?(page|profile) isn.t available|(λυπούμαστε, )?(αυτή )?η σελίδα δεν είναι διαθέσιμη)\\.?$/i;
+  return [...document.querySelectorAll("h1, h2, h3, span, div")].some((element) =>
+    element.childElementCount === 0 && element.getClientRects().length > 0 && message.test(element.textContent.trim()));
+})()`;
 const ISOLATED_WORLD = 1000;
+/** Instagram fills in its pages after they load, so the message can appear a little later. */
+const NOT_AVAILABLE_CHECKS_MS = [300, 700, 1000, 2000, 3000];
 
 /** Limits what the embedded Instagram page can do, and connects its shortcuts and downloads to the app. */
 export function setUpInstagramPane(window: BrowserWindow): void {
@@ -34,7 +46,27 @@ export function setUpInstagramPane(window: BrowserWindow): void {
       else openOutside(url);
       return { action: "deny" };
     });
+    watchForUnavailable(window, pane);
     pane.on("before-input-event", (_inputEvent, input) => { void forwardShortcut(window, pane, input); });
+  });
+}
+
+function watchForUnavailable(window: BrowserWindow, pane: WebContents): void {
+  let load = 0;
+  pane.on("did-navigate", () => { load++; });
+  pane.on("dom-ready", async () => {
+    const thisLoad = load;
+    const username = parseUsername(pane.getURL());
+    if (!username) return;
+    for (const wait of NOT_AVAILABLE_CHECKS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (pane.isDestroyed() || window.isDestroyed() || thisLoad !== load || parseUsername(pane.getURL()) !== username) return;
+      const found: unknown = await pane.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code: SHOWS_NOT_AVAILABLE }]).catch(() => false);
+      if (found === true && thisLoad === load && !window.isDestroyed()) {
+        window.webContents.send("ig-unf:unavailable", username);
+        return;
+      }
+    }
   });
 }
 
@@ -67,7 +99,7 @@ async function forwardShortcut(window: BrowserWindow, pane: WebContents, input: 
   if (input.type !== "keyDown" || input.isAutoRepeat || input.alt) return;
   const key = input.key.toLowerCase();
   const command = input.control || input.meta;
-  if (command ? key !== "z" || input.shift : !/^[123krmsd]$/.test(key)) return;
+  if (command ? key !== "z" || input.shift : !/^[123krmsdx]$/.test(key)) return;
   const typing = await pane.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code: IS_TYPING }]).catch(() => true);
   if (typing === false && !window.isDestroyed()) window.webContents.send("ig-unf:shortcut", command ? "undo" : key);
 }

@@ -9,16 +9,26 @@ let dir: string;
 let app: ElectronApplication;
 let page: Page;
 
+/** Set to an installed or packaged app to test that instead of the build in this folder. */
+const PACKAGED_APP = process.env.IG_UNF_APP;
+
 /** Opens the built app from another folder, with its own data and a stand-in for Instagram. Nothing reaches the network. */
 async function open(): Promise<void> {
   app = await _electron.launch({
     cwd: os.tmpdir(),
-    args: [ROOT, `--user-data-dir=${path.join(dir, "data")}`],
+    executablePath: PACKAGED_APP,
+    args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
     env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads") }
   });
   await app.evaluate(({ session, shell }) => {
-    session.fromPartition("persist:ig-unf").protocol.handle("https", (request) =>
-      new Response(`<body><h1>${new URL(request.url).pathname}</h1><input id="box"></body>`, { headers: { "content-type": "text/html" } }));
+    session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
+      const { pathname } = new URL(request.url);
+      // Like Instagram, the message is added by a script after the page has loaded.
+      const body = pathname.startsWith("/gone")
+        ? `<main></main><script>setTimeout(() => { document.querySelector("main").innerHTML = "<h2>Sorry, this page isn't available.</h2>"; }, 400)</script>`
+        : `<h1>${pathname}</h1><p>My bio: sorry, this page isn't available. Joke!</p><input id="box">`;
+      return new Response(`<meta charset="utf-8"><body>${body}</body>`, { headers: { "content-type": "text/html" } });
+    });
     const opened: string[] = [];
     (globalThis as unknown as { opened: string[] }).opened = opened;
     shell.openExternal = async (url: string) => { opened.push(url); };
@@ -96,6 +106,32 @@ test("from a downloaded export to finished unfollows", async () => {
   await importOffered();
   await expect(page.getByRole("status")).toContainText("1 finished unfollow was ticked off");
   await expect(page.getByRole("button", { name: "To do on Instagram (0)" })).toBeVisible();
+});
+
+test("moves past profiles that are not available, but not endlessly", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["__deleted__abc", "gone1", "here", "gone2", "gone3", "gone4"], followers: ["dan"], pending: [] });
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  // gone1, gone2 and gone3 are moved past; the fourth in a row stays on screen with a warning.
+  await expect(page.getByRole("alert")).toContainText("Several profiles in a row");
+  await expect(heading("gone4")).toBeVisible();
+  await page.keyboard.press("x");
+  await expect(heading("here")).toBeVisible();
+  // The same words in someone's bio don't count.
+  await page.waitForTimeout(1500);
+  await expect(heading("here")).toBeVisible();
+  // Undo brings a profile back without marking it again straight away.
+  await page.keyboard.press("Control+z");
+  await expect(heading("gone4")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(heading("gone4")).toBeVisible();
+
+  await page.getByRole("button", { name: "Lists", exact: true }).click();
+  await page.getByRole("button", { name: "Review: Profile not available" }).click();
+  await expect(heading("__deleted__abc")).toBeVisible();
+  await expect(page.getByText("Instagram lists this account as deleted.")).toBeVisible();
 });
 
 test("shows problems on the first screen", async () => {

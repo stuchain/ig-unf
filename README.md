@@ -6,7 +6,10 @@ It never clicks anything on Instagram. You do the unfollowing yourself, and the 
 
 ## Install
 
-**With the installer:** open the latest successful run of the [Checks workflow](https://github.com/stuchain/ig-unf/actions/workflows/checks.yml), and download `ig-unf-Windows` or `ig-unf-macOS` under Artifacts (you need to be signed in to GitHub). The installer is not signed, so Windows shows a "Windows protected your PC" message: choose **More info**, then **Run anyway**. On a Mac, allow it under System Settings > Privacy & Security.
+**With the installer:** open the latest successful run of the [Checks workflow](https://github.com/stuchain/ig-unf/actions/workflows/checks.yml), and download it under Artifacts (you need to be signed in to GitHub). Unzip the download first.
+
+- **Windows** (`ig-unf-Windows`): run the setup file. Windows shows a "Windows protected your PC" message because the installer has no paid certificate: choose **More info**, then **Run anyway**.
+- **Mac** (`ig-unf-Mac-Apple-chip` for M1 and newer, `ig-unf-Mac-Intel` for older Macs): open the `.dmg` and drag ig-unf to Applications. The first time, macOS blocks it because it is not checked by Apple: close the message, then choose **Open Anyway** under System Settings > Privacy & Security.
 
 **From the source code:** install [Node.js](https://nodejs.org/) 22.12 or newer, then double-click `run.bat` (Windows) or `run.command` (Mac). In a terminal, use `npm install` and `npm start`.
 
@@ -25,6 +28,7 @@ Next time, import a new export. Decisions are kept, changes since the last expor
 | `R` or `2` | Unfollow, or cancel a pending request |
 | `M` or `3` | Mute |
 | `S` | Skip |
+| `X` | The profile is not available |
 | `D` | Done (in the to-do list) |
 | `Ctrl/Cmd+Z` | Undo. Only changes the app, not Instagram |
 
@@ -36,6 +40,7 @@ Import your Instagram export, then press **Use the file from the previous versio
 
 ### Good to know
 
+- "Sorry, this page isn't available" means the account was deleted, deactivated or suspended, or it blocked you. Instagram doesn't say which. The app moves these to **Profile not available** by itself when profiles open in its own window (Instagram in English or Greek). Otherwise press **Not available**.
 - Instagram identifies people by username. Someone who renamed their account looks like one person gone and one new.
 - Meta may ask for extra login steps inside the app. If that is a problem, choose a browser under **Open profiles in**.
 

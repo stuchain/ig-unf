@@ -1,6 +1,7 @@
+import { isDeletedAccount } from "./instagram";
 import type { Account, ImportRecord } from "./types";
 
-export type ListId = "notFollowingBack" | "stoppedFollowingYou" | "pending" | "mutual" | "following";
+export type ListId = "notFollowingBack" | "stoppedFollowingYou" | "pending" | "mutual" | "following" | "unavailable";
 export type SortOrder = "oldest" | "newest" | "name";
 export type DecisionFilter = "all" | "undecided" | "keep" | "remove" | "mute";
 
@@ -15,10 +16,18 @@ export const LISTS: ListInfo[] = [
   { id: "stoppedFollowingYou", title: "Stopped following you", description: "Followed you in your previous export, and you still follow them." },
   { id: "pending", title: "Pending requests", description: "You asked to follow them and they haven't accepted." },
   { id: "mutual", title: "Mutual", description: "You follow each other." },
-  { id: "following", title: "Everyone you follow", description: "Your whole following list." }
+  { id: "following", title: "Everyone you follow", description: "Your following list, except profiles that are not available." },
+  { id: "unavailable", title: "Profile not available", description: "Instagram doesn't show these profiles. They may be deleted, deactivated or suspended, or they blocked you." }
 ];
 
-export function accountsInList(id: ListId, accounts: Account[], lastImport?: ImportRecord): Account[] {
+export function isUnavailable(account: Account): boolean {
+  return Boolean(account.unavailableSince) || isDeletedAccount(account.username);
+}
+
+/** Accounts whose profile cannot be opened are only in their own list, so they don't get in the way of the others. */
+export function accountsInList(id: ListId, everyone: Account[], lastImport?: ImportRecord): Account[] {
+  if (id === "unavailable") return everyone.filter((a) => (a.following || a.pending) && isUnavailable(a));
+  const accounts = everyone.filter((a) => !isUnavailable(a));
   switch (id) {
     case "notFollowingBack": return accounts.filter((a) => a.following && !a.follower);
     case "stoppedFollowingYou": {
@@ -33,7 +42,7 @@ export function accountsInList(id: ListId, accounts: Account[], lastImport?: Imp
 
 /** Decisions that still need you to do something on Instagram. */
 export function accountsToDo(accounts: Account[]): Account[] {
-  return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && (a.following || a.pending));
+  return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && (a.following || a.pending) && !isUnavailable(a));
 }
 
 export function sortAccounts(accounts: Account[], order: SortOrder): Account[] {

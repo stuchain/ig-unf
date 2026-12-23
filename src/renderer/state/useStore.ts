@@ -1,10 +1,13 @@
 import { create } from "zustand";
-import { accountsInList, accountsToDo, LISTS, nextAccount, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
+import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
 import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
 export type Queue = ListId | "todo";
+/** After this many unavailable profiles in a row, the cause may be Instagram limiting you rather than the profiles. */
+const MAX_UNAVAILABLE_IN_ROW = 3;
+
 export type View = "lists" | "getExport" | "review";
 
 interface Store {
@@ -30,6 +33,11 @@ interface Store {
   /** A close friend or favourite you pressed Unfollow on once. */
   confirming: string | null;
 
+  /** Unavailable profiles the app has just moved past by itself. */
+  unavailableInRow: number;
+  /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
+  trusted: ReadonlySet<string>;
+
   offer: DownloadOffer | null;
   exportPreview: ExportPreview | null;
   workbookPreview: WorkbookPreview | null;
@@ -44,6 +52,8 @@ interface Store {
   finish(): Promise<void>;
   setDone(username: string, done: boolean): Promise<void>;
   skip(): void;
+  setUnavailable(unavailable: boolean): Promise<void>;
+  profileUnavailable(username: string): Promise<void>;
   undo(): Promise<void>;
   setBrowser(browser: BrowserType): Promise<void>;
   openProfile(): Promise<void>;
@@ -85,6 +95,8 @@ export const useStore = create<Store>((set, get) => {
     const { accounts, queue } = get();
     const account = accounts[username];
     if (!account) return false;
+    if (queue === "unavailable") return isUnavailable(account);
+    if (isUnavailable(account)) return false;
     return queue === "todo" ? accountsToDo([account]).length > 0 : !account.decision;
   };
   const moveTo = (username: string | null) => {
@@ -101,7 +113,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
-    current: null, skipped: new Set(), confirming: null, offer: null, exportPreview: null, workbookPreview: null,
+    current: null, skipped: new Set(), confirming: null, unavailableInRow: 0, trusted: new Set(), offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => { applyState(await api.getState()); set({ ready: true }); }),
     show: (view) => set({ view }),
@@ -111,7 +123,7 @@ export const useStore = create<Store>((set, get) => {
       const { accounts, lastImport, sort } = get();
       const all = Object.values(accounts);
       const members = queue === "todo" ? accountsToDo(all) : accountsInList(queue, all, lastImport);
-      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null });
+      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null, unavailableInRow: 0 });
       advance();
       if (queue !== "todo" && queue !== get().lastList) {
         set({ lastList: queue });
@@ -135,7 +147,7 @@ export const useStore = create<Store>((set, get) => {
       }
       await run(async () => {
         applyChange(await api.decide(account.username, decision));
-        set({ confirming: null });
+        set({ confirming: null, unavailableInRow: 0 });
         if (queue !== "todo" || decision === "keep") advance();
       });
     },
@@ -148,12 +160,39 @@ export const useStore = create<Store>((set, get) => {
     skip() {
       const { current, skipped, busy } = get();
       if (!current || busy) return;
-      set({ skipped: new Set(skipped).add(current) });
+      set({ skipped: new Set(skipped).add(current), unavailableInRow: 0 });
       advance();
+    },
+    setUnavailable: (unavailable) => run(async () => {
+      const { current, trusted } = get();
+      if (!current) return;
+      applyChange(await api.setUnavailable(current, unavailable));
+      const next = new Set(trusted);
+      if (unavailable) next.delete(current); else next.add(current);
+      set({ trusted: next, unavailableInRow: 0 });
+      advance();
+    }),
+    async profileUnavailable(username) {
+      const { view, queue, current, accounts, trusted, unavailableInRow, busy } = get();
+      const account = accounts[username];
+      if (busy || view !== "review" || queue === "unavailable" || current !== username || !account || isUnavailable(account) || trusted.has(username)) return;
+      if (unavailableInRow >= MAX_UNAVAILABLE_IN_ROW) {
+        set({ error: "Several profiles in a row are not available. Instagram may be limiting you for a while. Open one in your browser to check; if it is really gone, press Not available." });
+        return;
+      }
+      await run(async () => {
+        applyChange(await api.setUnavailable(username, true));
+        set({ unavailableInRow: unavailableInRow + 1, notice: `@${username} is not available on Instagram, so it was moved to “Profile not available”.` });
+        advance();
+      });
     },
     undo: () => run(async () => {
       if (!get().undoLabel) return;
+      const wasUnavailable = (account?: Account) => Boolean(account?.unavailableSince);
+      const before = get().accounts;
       const change = await api.undo();
+      const { username } = change.account;
+      if (wasUnavailable(before[username]) && !wasUnavailable(change.account)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
       applyChange(change);
       if (get().view === "review" && get().queueNames.includes(change.account.username)) moveTo(change.account.username);
     }),
