@@ -2,7 +2,7 @@
 setlocal
 
 echo ==========================================
-echo   ig-unf - Instagram follower triage
+echo   ig-unf - review who you follow
 echo ==========================================
 echo.
 
@@ -34,7 +34,7 @@ if errorlevel 1 (
 
 echo.
 echo [STEP] Starting app...
-call npm run dev
+call npm start
 if errorlevel 1 (
   echo [ERROR] App failed to start.
   exit /b 1

@@ -1,53 +1,94 @@
 {
   "name": "ig-unf",
-  "version": "0.1.0",
-  "description": "Instagram follower triage — Excel + embedded browser",
+  "version": "0.2.0",
+  "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:main\" \"npm:dev:electron\"",
-    "dev:renderer": "vite --port 5173 --strictPort",
-    "dev:main": "tsc -p tsconfig.electron.json --watch",
-    "dev:electron": "wait-on tcp:5173 dist-electron/electron/main.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
-    "build": "npm-run-all typecheck test build:renderer build:electron",
-    "build:renderer": "vite build",
-    "build:electron": "tsc -p tsconfig.electron.json",
+    "start": "npm run build && electron .",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build:screens && npm run build:main",
+    "build:screens": "vite build",
+    "build:main": "node -e \"fs.rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:app": "npm run build && playwright test",
+    "check": "npm run typecheck && npm test && npm run test:app",
+    "installer": "npm run build && electron-builder --publish never"
   },
   "keywords": [],
-  "author": "",
+  "author": "Stelios",
   "license": "MIT",
   "type": "commonjs",
   "private": true,
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
     "exceljs": "^4.4.0",
-    "framer-motion": "^12.38.0",
+    "htmlparser2": "^12.0.0",
     "jszip": "^3.10.2",
-    "lucide-react": "^1.7.0",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "zustand": "^5.0.12"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
-    "@types/node": "^25.5.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.4.27",
-    "concurrently": "^9.2.1",
-    "cross-env": "^10.1.0",
-    "electron": "^41.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "jsdom": "^29.0.0",
-    "npm-run-all": "^4.1.5",
+    "lucide-react": "^1.7.0",
     "postcss": "^8.5.8",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
     "tailwindcss": "^3.4.17",
     "typescript": "^6.0.2",
     "vite": "^8.0.3",
     "vitest": "^4.1.2",
-    "wait-on": "^9.0.4"
+    "zustand": "^5.0.12"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1",
+      "unzipper": "^0.12.5",
+      "tmp": "^0.2.7"
+    }
+  },
+  "build": {
+    "appId": "com.stuchain.ig-unf",
+    "productName": "ig-unf",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "artifactName": "ig-unf-setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "artifactName": "ig-unf-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSDownloadsFolderUsageDescription": "Finds the Instagram export you downloaded."
+      }
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "artifactName": "ig-unf-${version}.${ext}"
+    }
   }
 }

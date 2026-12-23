@@ -1,0 +1,110 @@
+/** @vitest-environment node */
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import ExcelJS from "exceljs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeExportZip } from "../test/exportFixture";
+import { AppService, type Platform } from "./appService";
+import { browserCommand } from "./browser";
+import { dispatch } from "./dispatch";
+
+let dir: string;
+let platform: Platform;
+let service: AppService;
+const data = () => path.join(dir, "data");
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
+  platform = { dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined) };
+  service = await AppService.start(platform);
+});
+afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+async function importLists(following: string[], followers: string[], name = "instagram-me-2026-12-23-a.zip") {
+  const preview = await service.previewExport(await writeExportZip(path.join(dir, name), { following, followers, pending: [] }));
+  return service.confirmImport(preview.id);
+}
+const find = async (username: string, from = service) => (await from.getState()).accounts.find((a) => a.username === username);
+
+describe("AppService", () => {
+  it("changes nothing until an import is confirmed, then stops offering that download", async () => {
+    const preview = await service.previewExport(await writeExportZip(path.join(dir, "instagram-me-2026-12-23-a.zip"), { following: ["a", "b"], followers: ["b"] }));
+    expect(preview.counts).toEqual({ following: 2, followers: 1, pending: 0, notFollowingBack: 1 });
+    expect((await service.getState()).accounts).toEqual([]);
+    expect(await service.getDownloadOffer()).not.toBeNull();
+    await service.confirmImport(preview.id);
+    expect((await service.getState()).accounts).toHaveLength(2);
+    expect(await service.getDownloadOffer()).toBeNull();
+    await expect(service.confirmImport(preview.id)).rejects.toThrow(/again/);
+  });
+  it("remembers decisions after a restart and undoes several steps", async () => {
+    await importLists(["a", "b"], []);
+    await service.decide("a", "remove");
+    await service.setDone("a", true);
+    expect(await find("a", await AppService.start(platform))).toMatchObject({ decision: "remove", done: true });
+    expect((await service.undo()).undoLabel).toBe("Unfollow @a");
+    await service.undo();
+    expect((await find("a", await AppService.start(platform)))?.decision).toBeUndefined();
+    await expect(service.undo()).rejects.toThrow(/nothing to undo/);
+  });
+  it("keeps every decision when they arrive at the same time", async () => {
+    const names = Array.from({ length: 20 }, (_, i) => `u${i}`);
+    await importLists(names, []);
+    await Promise.all(names.map((name) => service.decide(name, "keep")));
+    expect((await (await AppService.start(platform)).getState()).accounts.every((a) => a.decision === "keep")).toBe(true);
+  });
+  it("does not show a decision that could not be saved", async () => {
+    await importLists(["a"], []);
+    const rename = vi.spyOn(fs, "rename").mockRejectedValueOnce(new Error("disk full"));
+    await expect(service.decide("a", "keep")).rejects.toThrow("disk full");
+    rename.mockRestore();
+    expect((await find("a"))?.decision).toBeUndefined();
+    await service.decide("a", "mute");
+    expect((await find("a"))?.decision).toBe("mute");
+  });
+  it("falls back to a backup when the library is damaged, and keeps the damaged file", async () => {
+    await importLists(["a"], []);
+    await service.decide("a", "keep");
+    await importLists(["a"], [], "instagram-me-2026-12-24-b.zip");
+    await fs.writeFile(path.join(data(), "library.json"), "{ broken");
+    expect((await find("a", await AppService.start(platform)))?.decision).toBe("keep");
+    expect((await fs.readdir(data())).some((name) => name.startsWith("library.damaged-"))).toBe(true);
+  });
+  it("brings in Excel decisions from the previous version without touching the file or newer decisions", async () => {
+    const file = path.join(dir, "old.xlsx");
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("S").addRows([["Username", "TriageStatus", "Done"], ["a", "remove", true], ["b", "keep", false], ["later", "mute", false]]);
+    await wb.xlsx.writeFile(file);
+    const before = await fs.readFile(file);
+    await importLists(["a", "b"], []);
+    await fs.writeFile(path.join(data(), "last-session.json"), JSON.stringify({ xlsxPath: file }));
+    expect((await service.getState()).earlierWorkbook).toBe(file);
+    await service.decide("b", "mute");
+    const picked = platform.pickFile as ReturnType<typeof vi.fn>;
+    picked.mockResolvedValue(file);
+    const preview = (await service.pickWorkbook())!;
+    expect(preview).toMatchObject({ accounts: 3, decisions: 3, alreadyDecided: 1 });
+    await service.applyWorkbook(preview.id);
+    expect(await find("a")).toMatchObject({ decision: "remove", done: true });
+    expect((await find("b"))?.decision).toBe("mute");
+    await importLists(["a", "b", "later"], [], "instagram-me-2026-12-24-b.zip");
+    expect(await find("later")).toMatchObject({ decision: "mute", following: true });
+    expect(await fs.readFile(file)).toEqual(before);
+  });
+  it("only answers known requests, with readable errors", async () => {
+    for (const name of ["constructor", "commit", "store", "toString", 5]) expect(await dispatch(service, name, [])).toEqual({ ok: false, message: "Unknown request." });
+    expect(await dispatch(service, "decide", ["nobody", "keep"])).toMatchObject({ ok: false, message: expect.stringContaining("no longer in your lists") });
+    expect(await dispatch(service, "getState", [])).toMatchObject({ ok: true });
+  });
+});
+
+describe("browserCommand", () => {
+  it("passes the address as one argument, without a shell", () => {
+    expect(browserCommand("chrome", "https://x/$(id)", "darwin")).toEqual({ command: "/usr/bin/open", args: ["-a", "Google Chrome", "https://x/$(id)"] });
+  });
+  it("finds browsers installed for one Windows user, or reports none", () => {
+    const env = { ProgramFiles: "C:\\Program Files", LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local" };
+    expect(browserCommand("chrome", "u", "win32", env, (file) => file.startsWith("C:\\Users"))?.command).toBe("C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe");
+    expect(browserCommand("chrome", "u", "win32", env, () => false)).toBeNull();
+  });
+});

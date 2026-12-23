@@ -25,6 +25,8 @@ lerna-debug.log*
 *.xlsm
 *.csv
 *.ods
+*.zip
+library*.json
 user-data-exports/
 fixtures/**/*.xlsx
 fixtures/**/*.csv
@@ -70,3 +72,4 @@ ig-unf-backups/
 
 # Optional local profiles (if you ever add Playwright/puppeteer profiles here)
 .profiles/
+test-results/

@@ -1,81 +1,120 @@
-export type BrowserType = "chrome" | "brave" | "firefox" | "edge" | "embedded";
+export type Decision = "keep" | "remove" | "mute";
+export type BrowserType = "embedded" | "default" | "chrome" | "brave" | "firefox" | "edge";
 
-/** `prior` = TriageStatus cell was non-empty but not keep/remove/mute (still skip when resuming). */
-export type TriageStatus = "pending" | "in_progress" | "keep" | "remove" | "mute" | "prior";
-
-export type TriageDecision = "keep" | "remove" | "mute";
-
-export interface FollowerRow {
-  index: number;
-  sheetRow: number;
-  handle: string;
-  profileUrl: string;
-  status: TriageStatus;
-  decisionText?: string;
+/** One Instagram profile. Dates are ISO strings. */
+export interface Account {
+  /** Lower-case username; the identity of an account everywhere in the app. */
+  username: string;
+  following: boolean;
+  follower: boolean;
+  /** You asked to follow this private account and it has not answered. */
+  pending: boolean;
+  followedAt?: string;
+  followerSince?: string;
+  requestedAt?: string;
+  closeFriend?: boolean;
+  favorite?: boolean;
+  decision?: Decision;
+  decidedAt?: string;
+  /** The decided action was carried out on Instagram. */
   done?: boolean;
+  doneAt?: string;
+  /** Free text brought over from an Excel decision column. */
+  note?: string;
 }
 
-export interface FileSnapshot {
-  mtimeMs: number;
-  size: number;
+export interface ExportEntry {
+  username: string;
+  date?: string;
 }
 
-export interface RunnerSession {
-  id: string;
-  xlsxPath: string;
-  sheetName: string;
-  usernameColIndex: number;
+/** What was read from one Instagram export. */
+export interface ExportData {
+  fileName: string;
+  /** Owner of the export, when the file name reveals it. */
+  owner?: string;
+  exportedAt?: string;
+  following: ExportEntry[];
+  followers: ExportEntry[];
+  /** Undefined when the export does not contain that list. */
+  pending?: ExportEntry[];
+  closeFriends?: ExportEntry[];
+  favorites?: ExportEntry[];
+}
+
+export interface ImportChanges {
+  newFollowers: string[];
+  lostFollowers: string[];
+  newFollowing: string[];
+  noLongerFollowing: string[];
+  /** Planned unfollows that this export shows as carried out. */
+  completed: string[];
+}
+
+export interface ImportRecord {
+  fileName: string;
+  owner?: string;
+  importedAt: string;
+  exportedAt?: string;
+  counts: { following: number; followers: number; pending: number };
+  /** Undefined for the first import: there is nothing to compare with. */
+  changes?: ImportChanges;
+}
+
+export interface Settings {
   browser: BrowserType;
-  rows: FollowerRow[];
-  currentIndex: number;
-  fileSnapshot: FileSnapshot;
-  rowCountSnapshot: number;
-  startedAt: string;
-  updatedAt: string;
-  state: "idle" | "ready" | "running" | "paused" | "completed" | "error";
-  backupPath?: string;
+  /** The list you reviewed last, so the app can offer to continue. */
+  lastList?: string;
 }
 
-export interface ProgressSummary {
-  total: number;
-  decided: number;
-  keep: number;
-  remove: number;
-  mute: number;
-  prior: number;
-  pending: number;
-  percent: number;
+export interface Library {
+  version: 1;
+  accounts: Record<string, Account>;
+  /** Newest first. */
+  imports: ImportRecord[];
+  settings: Settings;
+  /** Downloaded exports you chose not to import. */
+  dismissedDownloads: string[];
 }
 
-export interface XlsxPreview {
-  xlsxPath: string;
-  sheetName: string;
-  headers: string[];
-  warnings: string[];
-  rows?: FollowerRow[];
-  usernameColIndex?: number;
-  backupPath?: string;
-}
-
-export interface WorkbookSelection {
-  xlsxPath: string;
-  sheetName: string;
-  usernameColIndex: number;
-}
-
-export interface ExportComparison {
-  added: FollowerRow[];
-  absent: FollowerRow[];
-  sharedCount: number;
-  carryCount: number;
-  conflictCount: number;
-  duplicateCount: number;
-  previousPath: string;
-}
-
-export interface SessionPayload {
-  session: RunnerSession | null;
-  progress: ProgressSummary;
-  fileWarning?: string;
+export interface AppState {
+  accounts: Account[];
+  lastImport?: ImportRecord;
+  settings: Settings;
   undoLabel?: string;
+  /** Workbook used by the Excel-based version of the app, if one is remembered. */
+  earlierWorkbook?: string;
+}
+
+export interface AccountChange {
+  account: Account;
+  undoLabel?: string;
+}
+
+export interface ExportPreview {
+  id: string;
+  fileName: string;
+  exportedAt?: string;
+  counts: { following: number; followers: number; pending: number; notFollowingBack: number };
+  changes?: ImportChanges;
+  warnings: string[];
+}
+
+export interface WorkbookPreview {
+  id: string;
+  fileName: string;
+  columns: string[];
+  column: number;
+  sample: { username: string; decision?: Decision; done: boolean }[];
+  accounts: number;
+  decisions: number;
+  /** Accounts that already have a decision in the app; those are kept. */
+  alreadyDecided: number;
+  warnings: string[];
+}
+
+export interface DownloadOffer {
+  path: string;
+  fileName: string;
+  modifiedAt: string;
 }

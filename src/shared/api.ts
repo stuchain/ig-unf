@@ -1,0 +1,37 @@
+import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, Settings, WorkbookPreview } from "./types";
+
+/**
+ * Everything the window can ask the main process to do. This is the only definition:
+ * the main process must implement it and the window's client is typed from it.
+ */
+export interface Api {
+  getState(): Promise<AppState>;
+  pickExport(): Promise<ExportPreview | null>;
+  previewExport(path: string): Promise<ExportPreview>;
+  confirmImport(id: string): Promise<AppState>;
+  getDownloadOffer(): Promise<DownloadOffer | null>;
+  dismissDownload(path: string): Promise<void>;
+  decide(username: string, decision: Decision): Promise<AccountChange>;
+  setDone(username: string, done: boolean): Promise<AccountChange>;
+  undo(): Promise<AccountChange>;
+  openProfile(username: string): Promise<void>;
+  openExportPage(): Promise<void>;
+  updateSettings(settings: Partial<Settings>): Promise<Settings>;
+  pickWorkbook(): Promise<WorkbookPreview | null>;
+  openEarlierWorkbook(): Promise<WorkbookPreview>;
+  chooseWorkbookColumn(id: string, column: number): Promise<WorkbookPreview>;
+  applyWorkbook(id: string): Promise<AppState>;
+  exportWorkbook(): Promise<string | null>;
+}
+
+export type ApiResult = { ok: true; value: unknown } | { ok: false; message: string };
+
+/** The small surface that preload puts on `window`. */
+export interface Bridge {
+  call(method: string, args: unknown[]): Promise<ApiResult>;
+  pathForFile(file: File): string;
+  onDownload(listener: (offer: DownloadOffer) => void): () => void;
+  onShortcut(listener: (key: string) => void): () => void;
+}
+
+export const CALL_CHANNEL = "ig-unf:call";

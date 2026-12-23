@@ -1,0 +1,128 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { writeExportZip } from "../../src/test/exportFixture";
+
+const ROOT = path.resolve(__dirname, "../..");
+let dir: string;
+let app: ElectronApplication;
+let page: Page;
+
+/** Opens the built app from another folder, with its own data and a stand-in for Instagram. Nothing reaches the network. */
+async function open(): Promise<void> {
+  app = await _electron.launch({
+    cwd: os.tmpdir(),
+    args: [ROOT, `--user-data-dir=${path.join(dir, "data")}`],
+    env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads") }
+  });
+  await app.evaluate(({ session, shell }) => {
+    session.fromPartition("persist:ig-unf").protocol.handle("https", (request) =>
+      new Response(`<body><h1>${new URL(request.url).pathname}</h1><input id="box"></body>`, { headers: { "content-type": "text/html" } }));
+    const opened: string[] = [];
+    (globalThis as unknown as { opened: string[] }).opened = opened;
+    shell.openExternal = async (url: string) => { opened.push(url); };
+  });
+  page = await app.firstWindow();
+  await expect(page.getByRole("navigation")).toBeVisible();
+}
+const paneUrl = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().find((c) => c.getType() === "webview")?.getURL());
+const pressInPane = (key: string, focusBox = false) => app.evaluate(async ({ webContents }, [keyCode, box]) => {
+  const pane = webContents.getAllWebContents().find((c) => c.getType() === "webview")!;
+  pane.focus();
+  await pane.executeJavaScript(box ? "document.getElementById('box').focus()" : "document.activeElement.blur()");
+  pane.sendInputEvent({ type: "keyDown", keyCode: keyCode as string });
+  pane.sendInputEvent({ type: "keyUp", keyCode: keyCode as string });
+}, [key, focusBox] as const);
+const heading = (name: string) => page.getByRole("heading", { name: `@${name}` });
+const importOffered = async () => {
+  await page.getByRole("button", { name: "Import this" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+};
+
+test.beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-app-"));
+  await fs.mkdir(path.join(dir, "downloads"));
+});
+test.afterEach(async () => {
+  await app?.close();
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+test("from a downloaded export to finished unfollows", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], pending: ["eve"], closeFriends: ["cat"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+
+  // Profile opens, and shortcuts work with either side focused.
+  await expect(heading("ann")).toBeVisible();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/ann/");
+  await page.keyboard.press("s");
+  await expect(heading("bob")).toBeVisible();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/bob/");
+  await pressInPane("r", true);
+  await page.waitForTimeout(500);
+  await expect(heading("bob")).toBeVisible();
+  await pressInPane("r");
+  await expect(heading("cat")).toBeVisible();
+
+  // A close friend needs a second press, and undo brings the account back.
+  await page.getByRole("button", { name: /^Unfollow/ }).click();
+  await expect(page.getByRole("alert")).toContainText("close friend");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(heading("ann")).toBeVisible(); // the skipped account returns
+  await page.keyboard.press("Control+z");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("k");
+
+  // Reopening continues where you left off.
+  await app.close();
+  await open();
+  await page.getByRole("button", { name: /^Continue: Don't follow you back, 1 left/ }).click();
+  await expect(heading("ann")).toBeVisible();
+  await expect.poll(paneUrl).toBe("https://www.instagram.com/ann/");
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Go through the 2 to do on Instagram" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(heading("bob")).toBeVisible();
+
+  // The next export ticks off an unfollow that was carried out but not marked.
+  await page.getByRole("button", { name: "Lists", exact: true }).click();
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-23-b.zip"), { following: ["cat", "dan"], followers: ["dan", "new"], pending: [] });
+  await importOffered();
+  await expect(page.getByRole("status")).toContainText("1 finished unfollow was ticked off");
+  await expect(page.getByRole("button", { name: "To do on Instagram (0)" })).toBeVisible();
+});
+
+test("shows problems on the first screen", async () => {
+  await open();
+  const bad = path.join(dir, "bad.zip");
+  await fs.writeFile(bad, "not a zip");
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, bad);
+  await page.getByRole("button", { name: "Choose the zip file" }).click();
+  await expect(page.getByRole("alert")).toContainText("could not be opened as a zip");
+});
+
+test("exports to Excel and keeps the pane on Instagram", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: ["ann"], followers: ["dan"], pending: [] });
+  await open();
+  await importOffered();
+  const out = path.join(dir, "out.xlsx");
+  await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, out);
+  await page.getByRole("button", { name: "Export to Excel" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved to");
+  expect((await fs.stat(out)).size).toBeGreaterThan(1000);
+
+  await page.getByRole("button", { name: "Get my list from Instagram" }).click();
+  await expect.poll(paneUrl).toContain("accountscenter.instagram.com");
+  await app.evaluate(async ({ webContents }) => {
+    const pane = webContents.getAllWebContents().find((c) => c.getType() === "webview")!;
+    await pane.executeJavaScript("setTimeout(() => { location.href = 'https://example.com/elsewhere'; }, 0)");
+  });
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual(["https://example.com/elsewhere"]);
+  expect(await paneUrl()).toContain("accountscenter.instagram.com");
+});

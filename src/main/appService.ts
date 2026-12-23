@@ -1,0 +1,265 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import type { Api } from "../shared/api";
+import { EXPORT_PAGE_URL, profileUrl } from "../shared/instagram";
+import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, WorkbookPreview } from "../shared/types";
+import { openInBrowser } from "./browser";
+import { DownloadFinder } from "./downloads";
+import { readDecisions, type WorkbookContent, type WorkbookRow } from "./excel/readDecisions";
+import { writeWorkbook } from "./excel/writeWorkbook";
+import { readExport } from "./export/readExport";
+import { LibraryStore } from "./library/libraryStore";
+
+/** The parts that need Electron, so the rest can be tested without it. */
+export interface Platform {
+  dataFolder: string;
+  downloadsFolder: string;
+  pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
+  pickSavePath(defaultName: string): Promise<string | null>;
+  openDefaultBrowser(url: string): Promise<void>;
+}
+
+const BROWSERS: BrowserType[] = ["embedded", "default", "chrome", "brave", "firefox", "edge"];
+const DECISION_LABELS = { keep: "Keep", remove: "Unfollow", mute: "Mute" } as const;
+const MAX_UNDO = 100;
+
+export class AppService implements Api {
+  private readonly store: LibraryStore;
+  private readonly downloads: DownloadFinder;
+  private readonly undoStack: { before: Account; label: string }[] = [];
+  private saving: Promise<unknown> = Promise.resolve();
+  private pendingExport?: { id: string; data: ExportData };
+  private pendingWorkbook?: { id: string; path: string; content: WorkbookContent };
+
+  private constructor(private readonly platform: Platform, private library: Library) {
+    this.store = new LibraryStore(platform.dataFolder);
+    this.downloads = new DownloadFinder(platform.downloadsFolder);
+  }
+
+  static async start(platform: Platform): Promise<AppService> {
+    return new AppService(platform, await new LibraryStore(platform.dataFolder).load());
+  }
+
+  async getState(): Promise<AppState> {
+    const { accounts, imports, settings } = this.library;
+    return {
+      accounts: Object.values(accounts), lastImport: imports[0], settings, undoLabel: this.undoLabel,
+      earlierWorkbook: await this.earlierWorkbookPath()
+    };
+  }
+
+  // Importing an Instagram export: read and check first, change nothing until confirmed.
+
+  async pickExport(): Promise<ExportPreview | null> {
+    const file = await this.platform.pickFile({ title: "Choose your Instagram export", name: "Instagram export", extension: "zip" });
+    return file ? this.previewExport(file) : null;
+  }
+
+  async previewExport(filePath: string): Promise<ExportPreview> {
+    const data = await readExport(text(filePath));
+    const followers = new Set(data.followers.map((entry) => entry.username));
+    const id = randomUUID();
+    this.pendingExport = { id, data };
+    return {
+      id, fileName: data.fileName, exportedAt: data.exportedAt,
+      counts: {
+        following: data.following.length, followers: data.followers.length, pending: data.pending?.length ?? 0,
+        notFollowingBack: data.following.filter((entry) => !followers.has(entry.username)).length
+      },
+      changes: applyExport(this.library, data).imports[0].changes,
+      warnings: exportWarnings(this.library, data)
+    };
+  }
+
+  async confirmImport(id: string): Promise<AppState> {
+    if (this.pendingExport?.id !== id) throw new Error("Choose the export again before importing it.");
+    const { data } = this.pendingExport;
+    this.pendingExport = undefined;
+    await this.store.backup();
+    await this.commit((library) => applyExport(library, data));
+    // Undo would restore accounts as they were before the new lists.
+    this.undoStack.length = 0;
+    return this.getState();
+  }
+
+  getDownloadOffer() {
+    const known = new Set([...this.library.imports.map((record) => record.fileName), ...this.library.dismissedDownloads]);
+    return this.downloads.find((fileName) => known.has(fileName));
+  }
+
+  async dismissDownload(filePath: string): Promise<void> {
+    const fileName = path.basename(text(filePath));
+    await this.commit((library) => ({ ...library, dismissedDownloads: [...new Set([fileName, ...library.dismissedDownloads])].slice(0, 100) }));
+  }
+
+  // Decisions
+
+  async decide(username: string, decision: keyof typeof DECISION_LABELS): Promise<AccountChange> {
+    if (!Object.hasOwn(DECISION_LABELS, decision)) throw new Error("Unknown decision.");
+    return this.changeAccount(username, (account) => decide(account, decision), `${DECISION_LABELS[decision]} @${username}`);
+  }
+
+  async setDone(username: string, done: boolean): Promise<AccountChange> {
+    return this.changeAccount(username, (account) => markDone(account, done === true), `${done ? "Done" : "Not done"} @${username}`);
+  }
+
+  async undo(): Promise<AccountChange> {
+    const last = this.undoStack.pop();
+    if (!last) throw new Error("There is nothing to undo.");
+    try {
+      await this.commit((library) => withAccount(library, last.before));
+    } catch (error) {
+      this.undoStack.push(last);
+      throw error;
+    }
+    return { account: last.before, undoLabel: this.undoLabel };
+  }
+
+  // Browser and settings
+
+  async openProfile(username: string): Promise<void> {
+    const { browser } = this.library.settings;
+    await openInBrowser(browser, profileUrl(this.account(username).username), this.platform.openDefaultBrowser);
+  }
+
+  async openExportPage(): Promise<void> {
+    await openInBrowser(this.library.settings.browser, EXPORT_PAGE_URL, this.platform.openDefaultBrowser);
+  }
+
+  async updateSettings(change: Partial<Settings>): Promise<Settings> {
+    await this.commit((library) => {
+      const settings = { ...library.settings };
+      if (change.browser && BROWSERS.includes(change.browser)) settings.browser = change.browser;
+      if (typeof change.lastList === "string") settings.lastList = change.lastList;
+      return { ...library, settings };
+    });
+    return this.library.settings;
+  }
+
+  // Excel
+
+  async pickWorkbook(): Promise<WorkbookPreview | null> {
+    const file = await this.platform.pickFile({ title: "Choose an Excel file with earlier decisions", name: "Excel", extension: "xlsx" });
+    return file ? this.previewWorkbook(file) : null;
+  }
+
+  async openEarlierWorkbook(): Promise<WorkbookPreview> {
+    const file = await this.earlierWorkbookPath();
+    if (!file) throw new Error("The earlier workbook can no longer be found. Choose the Excel file yourself.");
+    return this.previewWorkbook(file);
+  }
+
+  async chooseWorkbookColumn(id: string, column: number): Promise<WorkbookPreview> {
+    if (this.pendingWorkbook?.id !== id) throw new Error("Choose the Excel file again.");
+    return this.previewWorkbook(this.pendingWorkbook.path, column);
+  }
+
+  async applyWorkbook(id: string): Promise<AppState> {
+    if (this.pendingWorkbook?.id !== id) throw new Error("Choose the Excel file again.");
+    const { rows } = this.pendingWorkbook.content;
+    this.pendingWorkbook = undefined;
+    await this.store.backup();
+    await this.commit((library) => applyDecisions(library, rows));
+    this.undoStack.length = 0;
+    return this.getState();
+  }
+
+  async exportWorkbook(): Promise<string | null> {
+    const file = await this.platform.pickSavePath(`instagram-decisions-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    if (file) await writeWorkbook(file, Object.values(this.library.accounts));
+    return file;
+  }
+
+  private async previewWorkbook(filePath: string, column?: number): Promise<WorkbookPreview> {
+    const content = await readDecisions(filePath, column);
+    const id = randomUUID();
+    this.pendingWorkbook = { id, path: filePath, content };
+    const decided = content.rows.filter((row) => row.decision);
+    return {
+      id, fileName: content.fileName, columns: content.columns, column: content.column, warnings: content.warnings,
+      sample: content.rows.slice(0, 5).map(({ username, decision, done }) => ({ username, decision, done })),
+      accounts: content.rows.length,
+      decisions: decided.length,
+      alreadyDecided: decided.filter((row) => findAccount(this.library, row.username)?.decision).length
+    };
+  }
+
+  /** Version 0.1 remembered its workbook in last-session.json. */
+  private async earlierWorkbookPath(): Promise<string | undefined> {
+    if (Object.values(this.library.accounts).some((account) => account.decision)) return undefined;
+    try {
+      const session = JSON.parse(await fs.readFile(path.join(this.platform.dataFolder, "last-session.json"), "utf8")) as { xlsxPath?: unknown };
+      if (typeof session.xlsxPath !== "string") return undefined;
+      await fs.access(session.xlsxPath);
+      return session.xlsxPath;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private get undoLabel(): string | undefined {
+    return this.undoStack.at(-1)?.label;
+  }
+
+  private account(username: string): Account {
+    const account = findAccount(this.library, username);
+    if (!account) throw new Error("This account is no longer in your lists.");
+    return account;
+  }
+
+  private async changeAccount(username: string, change: (account: Account) => Account, label: string): Promise<AccountChange> {
+    await this.commit((library) => {
+      const before = this.account(username);
+      const after = change(before);
+      return after === before ? library : withAccount(library, after);
+    }, (previous) => {
+      this.undoStack.push({ before: previous.accounts[username], label });
+      if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    });
+    return { account: this.account(username), undoLabel: this.undoLabel };
+  }
+
+  /**
+   * Changes run one after another, each starting from the result of the one before. Memory only
+   * changes once the file is saved, so the screen never shows a decision that was lost.
+   */
+  private commit(change: (library: Library) => Library, onSaved?: (previous: Library) => void): Promise<void> {
+    const work = this.saving.then(async () => {
+      const previous = this.library;
+      const next = change(previous);
+      if (next === previous) return;
+      await this.store.save(next);
+      this.library = next;
+      onSaved?.(previous);
+    });
+    this.saving = work.catch(() => undefined);
+    return work;
+  }
+}
+
+/** Accounts that are not in your lists yet keep their decision until an export includes them. */
+function applyDecisions(library: Library, rows: WorkbookRow[]): Library {
+  const now = new Date().toISOString();
+  const accounts = { ...library.accounts };
+  for (const row of rows) {
+    if (!row.decision && !row.note) continue;
+    const account = findAccount(library, row.username) ?? { username: row.username, following: false, follower: false, pending: false };
+    accounts[row.username] = {
+      ...account,
+      note: account.note ?? row.note,
+      ...(row.decision && !account.decision ? { decision: row.decision, decidedAt: now, done: row.done } : {})
+    };
+  }
+  return { ...library, accounts };
+}
+
+function withAccount(library: Library, account: Account): Library {
+  return { ...library, accounts: { ...library.accounts, [account.username]: account } };
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string" || !value) throw new Error("No file was chosen.");
+  return value;
+}
