@@ -11,6 +11,8 @@ It never clicks anything on Instagram. You do the unfollowing yourself, and the 
 - **Windows** (`ig-unf-Windows`): run the setup file. Windows shows a "Windows protected your PC" message because the installer has no paid certificate: choose **More info**, then **Run anyway**.
 - **Mac** (`ig-unf-Mac-Apple-chip` for M1 and newer, `ig-unf-Mac-Intel` for older Macs): open the `.dmg` and drag ig-unf to Applications. The first time, macOS blocks it because it is not checked by Apple: close the message, then choose **Open Anyway** under System Settings > Privacy & Security.
 
+**Updates:** the app looks for a new version by itself and shows a message on the Lists screen. On Windows it installs when you restart or close the app. On a Mac, press **Download and open**, then drag ig-unf to Applications and choose Replace; macOS doesn't let an app without a paid certificate replace itself.
+
 **From the source code:** install [Node.js](https://nodejs.org/) 22.12 or newer, then double-click `run.bat` (Windows) or `run.command` (Mac). In a terminal, use `npm install` and `npm start`.
 
 ## Use
@@ -80,6 +82,8 @@ npm run installer   build an installer for this computer into release/
 | `src/renderer` | The screens. `state/useStore.ts` holds what they show. |
 
 To add a request: add it to `api.ts`, implement it in `appService.ts`, and list it in `dispatch.ts`. The type check points out anything missing.
+
+**To release a version:** raise `version` in `package.json` (and the lockfile, with `npm version <new> --no-git-tag-version`) and merge to `master`. When the checks pass, GitHub publishes it as a release and installed apps offer it. Without a new version number, nothing is published.
 
 GitHub runs all checks on Windows and Linux for every pull request, then builds the installers.
 

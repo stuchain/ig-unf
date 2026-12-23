@@ -17,7 +17,7 @@ const data = () => path.join(dir, "data");
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
   platform = {
-    suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", openFile: vi.fn(async () => undefined),
+    suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updates: { current: null, install: vi.fn(async () => undefined) }, openFile: vi.fn(async () => undefined),
     dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined) };
   service = await AppService.start(platform);
 });
@@ -67,6 +67,15 @@ describe("AppService", () => {
     expect((await service.getState()).accounts).toHaveLength(2);
     expect(await service.getDownloadOffer()).toBeNull();
     await expect(service.confirmImport(preview.id)).rejects.toThrow(/again/);
+  });
+  it("tells when a change is still being saved, so the app can wait before it closes", async () => {
+    await importLists(["a"], []);
+    expect(service.isSaving).toBe(false);
+    void service.decide("a", "keep");
+    expect(service.isSaving).toBe(true);
+    await service.whenSaved();
+    expect(service.isSaving).toBe(false);
+    expect((await find("a", await AppService.start(platform)))?.decision).toBe("keep");
   });
   it("remembers decisions after a restart and undoes several steps", async () => {
     await importLists(["a", "b"], []);

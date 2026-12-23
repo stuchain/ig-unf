@@ -124,6 +124,13 @@ export interface WorkbookPreview {
   warnings: string[];
 }
 
+/** A newer version of the app. */
+export interface AppUpdate {
+  version: string;
+  /** "restart" installs by itself; "drag" opens the disk image for you to drag into Applications. */
+  install: "restart" | "drag";
+}
+
 export interface DownloadOffer {
   path: string;
   fileName: string;

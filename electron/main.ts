@@ -5,6 +5,7 @@ import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
 import { setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
+import { Updates } from "./updates";
 
 const PAGE = path.join(__dirname, "..", "..", "dist", "index.html");
 let mainWindow: BrowserWindow | null = null;
@@ -30,12 +31,15 @@ function createWindow(): void {
 async function start(): Promise<void> {
   await app.whenReady();
   const downloadsFolder = (!app.isPackaged && process.env.IG_UNF_DOWNLOADS) || app.getPath("downloads");
+  const updates = new Updates();
+  updates.start();
   const service = await AppService.start({
     dataFolder: app.getPath("userData"),
     downloadsFolder,
     suggestionsFile: (!app.isPackaged && process.env.IG_UNF_SUGGESTIONS) || defaultSuggestionsFile(),
     claudeServerFile: path.join(__dirname, "..", "..", "dist-mcp", "server.js"),
     version: app.getVersion(),
+    updates,
     async openFile(file) {
       // An empty answer means it opened. Otherwise show the file, so it can be dragged into Claude.
       if (await shell.openPath(file)) shell.showItemInFolder(file);
@@ -53,6 +57,11 @@ async function start(): Promise<void> {
   ipcMain.handle(CALL_CHANNEL, (event, method: unknown, args: unknown) => {
     if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return { ok: false, message: "Unknown request." };
     return dispatch(service, method, args);
+  });
+  app.on("before-quit", (event) => {
+    if (!service.isSaving) return;
+    event.preventDefault();
+    void service.whenSaved().then(() => app.quit());
   });
   setUpPaneDownloads(downloadsFolder, (offer) => mainWindow?.webContents.send("ig-unf:download", offer));
   createWindow();

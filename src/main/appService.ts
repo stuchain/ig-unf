@@ -5,7 +5,7 @@ import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
+import type { Account, AccountChange, AppState, AppUpdate, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -23,6 +23,7 @@ export interface Platform {
   /** The packed Claude connection (dist-mcp/server.js). */
   claudeServerFile: string;
   version: string;
+  updates: { readonly current: AppUpdate | null; install(): Promise<void> };
   openFile(file: string): Promise<void>;
   pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
@@ -38,6 +39,7 @@ export class AppService implements Api {
   private readonly downloads: DownloadFinder;
   private readonly undoStack: { before: Account; label: string }[] = [];
   private saving: Promise<unknown> = Promise.resolve();
+  private unsaved = 0;
   private pendingExport?: { id: string; data: ExportData };
   private pendingWorkbook?: { id: string; path: string; content: WorkbookContent };
 
@@ -209,6 +211,26 @@ export class AppService implements Api {
     return target;
   }
 
+  /** A decision made just before closing the app must still reach the disk. */
+  get isSaving(): boolean {
+    return this.unsaved > 0;
+  }
+
+  async whenSaved(): Promise<void> {
+    while (this.isSaving) await this.saving;
+  }
+
+  // New versions
+
+  async getUpdate(): Promise<AppUpdate | null> {
+    return this.platform.updates.current;
+  }
+
+  async installUpdate(): Promise<void> {
+    await this.whenSaved();
+    await this.platform.updates.install();
+  }
+
   private async previewWorkbook(filePath: string, column?: number): Promise<WorkbookPreview> {
     const content = await readDecisions(filePath, column);
     const id = randomUUID();
@@ -263,6 +285,7 @@ export class AppService implements Api {
    * changes once the file is saved, so the screen never shows a decision that was lost.
    */
   private commit(change: (library: Library) => Library, onSaved?: (previous: Library) => void): Promise<void> {
+    this.unsaved++;
     const work = this.saving.then(async () => {
       const previous = this.library;
       const next = change(previous);
@@ -271,7 +294,7 @@ export class AppService implements Api {
       this.library = next;
       onSaved?.(previous);
     });
-    this.saving = work.catch(() => undefined);
+    this.saving = work.catch(() => undefined).finally(() => { this.unsaved--; });
     return work;
   }
 }

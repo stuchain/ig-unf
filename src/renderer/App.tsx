@@ -14,7 +14,7 @@ import { useStore } from "./state/useStore";
 const CHECK_MS = 5000;
 
 export function App() {
-  const { ready, view, load, checkDownloads, loadSuggestions, receiveDownload, profileUnavailable } = useStore();
+  const { ready, view, load, checkDownloads, loadSuggestions, checkUpdate, receiveDownload, profileUnavailable } = useStore();
   const drop = useExportDrop();
 
   useEffect(() => { void load(); }, [load]);
@@ -30,18 +30,19 @@ export function App() {
     return () => { stopDownloads(); stopShortcuts(); stopUnavailable(); };
   }, [ready, receiveDownload, profileUnavailable]);
   useEffect(() => {
-    // Look for new downloads and suggestions, but not in the middle of a review.
+    // Look for new downloads, suggestions and versions, but not in the middle of a review.
     if (!ready || view === "review") return;
-    const check = () => { void checkDownloads(); void loadSuggestions(); };
+    const check = () => { void checkDownloads(); void loadSuggestions(); void checkUpdate(); };
     check();
     const timer = setInterval(() => { if (!document.hidden) check(); }, CHECK_MS);
     return () => clearInterval(timer);
-  }, [ready, view, checkDownloads, loadSuggestions]);
+  }, [ready, view, checkDownloads, loadSuggestions, checkUpdate]);
 
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />
     <Message />
     {ready ? <main className="flex min-h-0 flex-1 flex-col">
+      {view === "review" ? null : <UpdateStrip />}
       {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
     </main> : null}
     <ExportPreviewDialog />
@@ -80,6 +81,16 @@ function Message() {
   return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-4 py-2 text-sm ${error ? "bg-rose-950 text-rose-100" : "bg-emerald-950 text-emerald-100"}`}>
     <span className="break-words">{error ?? notice}</span>
     <button type="button" aria-label="Dismiss" onClick={dismissMessage}><X size={16} /></button>
+  </div>;
+}
+
+function UpdateStrip() {
+  const { update, busy, installUpdate } = useStore();
+  if (!update) return null;
+  return <div role="status" className="flex items-center justify-between gap-4 bg-accent/10 px-4 py-2 text-sm">
+    <span>Version {update.version} is ready. {update.install === "restart" ? "It is also installed when you close the app."
+      : "The app downloads it, opens it and closes. Then drag ig-unf to Applications and choose Replace."}</span>
+    <Button look="primary" disabled={busy} onClick={() => void installUpdate()}>{busy ? "Working…" : update.install === "restart" ? "Restart and update" : "Download and open"}</Button>
   </div>;
 }
 
