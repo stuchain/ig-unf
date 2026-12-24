@@ -3,7 +3,7 @@ import { playIcon } from "./components/ActionIcon";
 import { animate, motionLevel } from "./motion";
 
 /**
- * The profile slips into the button you pressed and fades on the way, and comes back out of it on Undo.
+ * The profile lifts off like a sheet of paper and slides into the button you pressed. Undo brings it back out.
  * It is a picture of the Instagram page, bent on the graphics card. The page itself is not touched.
  */
 
@@ -13,18 +13,21 @@ const HOLD_MS = 2500;
 const FADE_MS = 180;
 /** On the way back the button is done long before the profile is. */
 const LETS_GO_MS = 300;
-const FLIGHT_MS = { medium: 360, lots: 480 };
-/** The icon answers just after the profile has faded into it. */
-const ICON_AFTER_MS = 120;
+const FLIGHT_MS = { medium: 440, lots: 560 };
+/** The icon answers just after the profile is in. */
+const ICON_AFTER_MS = 40;
+/** Inside the round ends of the button. */
+const SLOT_INSET = 14;
 const COLUMNS = 24;
 const ROWS = 160;
-/** How far each layer of the shadow reaches, in pixels. Only enough to tell white from white. */
-const SHADOW = [1, 3, 6, 10];
+/** How far each layer of the shadow reaches, in pixels. Many thin ones look like one soft one. */
+const SHADOW = [1, 3, 6, 10, 15, 21, 28, 36];
 
 interface Flight {
   texture: WebGLTexture;
   from: DOMRect;
-  to: { x: number; y: number };
+  /** The slot it slides into: as wide as the button, at the edge above it. */
+  slot: { left: number; right: number; y: number };
   clock: Animation;
   button: Element;
   /** Out of the button instead of into it. */
@@ -90,13 +93,12 @@ function fly(back: boolean): boolean {
   if (!button) return false;
   if (stage === undefined) stage = createStage();
   if (!stage) return false;
-  // Down to the edge above the icon, where the button has one. It never covers the buttons themselves.
-  const target = (button.querySelector("svg") ?? button).getBoundingClientRect();
+  const target = button.getBoundingClientRect();
   const ms = FLIGHT_MS[level];
   document.body.append(stage.canvas);
   if (!flights.length) requestAnimationFrame(draw);
   flights.push({
-    texture: stage.upload(last.picture), from: last.from, to: { x: target.x + target.width / 2, y: last.from.bottom },
+    texture: stage.upload(last.picture), from: last.from, slot: { left: target.left + SLOT_INSET, right: target.right - SLOT_INSET, y: last.from.bottom },
     clock: stage.canvas.animate([], { duration: ms, fill: "forwards" }), button, back
   });
   playIcon(button, back ? LETS_GO_MS : ms + ICON_AFTER_MS);
@@ -127,10 +129,7 @@ function draw(now: number): void {
       }
     }
     const progress = back ? 1 - passed : passed;
-    // Mostly gone before the funnel gets narrow. Coming back it is there sooner, because nothing is behind it.
-    const [solid, gone] = back ? [0.55, 1] : [0.3, 0.9];
-    const faded = Math.min(1, Math.max(0, (progress - solid) / (gone - solid)));
-    const alpha = (1 - faded * faded * (3 - 2 * faded)) * (flight.fading === undefined ? 1 : 1 - (now - flight.fading) / FADE_MS);
+    const alpha = flight.fading === undefined ? 1 : 1 - (now - flight.fading) / FADE_MS;
     if (passed === 1 && (!back || alpha <= 0)) { free(texture); return false; }
     bend(flight, progress, Math.min(1, Math.max(0, alpha)));
     return true;
@@ -140,34 +139,46 @@ function draw(now: number): void {
 
 const VERTEX = `
 attribute vec2 at;
-uniform vec4 from; uniform vec2 to; uniform vec2 view; uniform float p; uniform float reach;
-varying vec3 row; varying float down;
+uniform vec4 from; uniform vec3 slot; uniform vec2 view; uniform float p; uniform float reach;
+varying vec3 row; varying float down; varying float toSlot; varying float lift;
+float ease(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
 void main() {
-  float squeeze = clamp(p / 0.8, 0.0, 1.0);
-  squeeze = squeeze * squeeze * (3.0 - 2.0 * squeeze);
-  float slide = pow(clamp((p - 0.16) / 0.84, 0.0, 1.0), 1.8);
-  float way = to.y - from.y;
-  // First the bottom reaches for the button, then the whole page follows it down the funnel.
-  float y = min(at.y * mix(from.w, way, squeeze) + slide * way * 1.02, way);
+  // It lifts off, its lower end finds the slot, and then its own weight takes it down, faster and faster.
+  lift = ease(p / 0.25);
+  float squeeze = ease((p - 0.04) / 0.56);
+  float slide = pow(clamp((p - 0.18) / 0.82, 0.0, 1.0), 2.0);
+  float inset = from.z * 0.014 * lift;
+  float top = from.y + inset;
+  float way = slot.z - top;
+  float y = min(at.y * mix(from.w - 2.0 * inset, way, squeeze) + slide * way * 1.01, way);
   float u = clamp(y / way, 0.0, 1.0);
-  float narrow = pow(u * u * (3.0 - 2.0 * u), 1.1) * squeeze;
-  float far = reach * (1.0 - 0.75 * narrow);
-  float left = mix(from.x, to.x - 9.0, narrow) - far;
-  float right = mix(from.x + from.z, to.x + 9.0, narrow) + far;
+  float narrow = ease(u) * squeeze;
+  float far = reach * lift * (1.0 - 0.7 * narrow);
+  float left = mix(from.x + inset, slot.x, narrow) - far;
+  float right = mix(from.x + from.z - inset, slot.y, narrow) + far;
   float x = mix(left, right, at.x);
   row = vec3(x, left, right);
   down = at.y;
-  gl_Position = vec4(x / view.x * 2.0 - 1.0, 1.0 - (from.y + y + reach * 0.4 * (1.0 - u)) / view.y * 2.0, 0.0, 1.0);
+  toSlot = way - y;
+  gl_Position = vec4(x / view.x * 2.0 - 1.0, 1.0 - (top + y + far * 0.5 * (1.0 - u)) / view.y * 2.0, 0.0, 1.0);
 }`;
 const FRAGMENT = `
 precision highp float; // the same as in the first program, or they do not fit together
-uniform sampler2D page; uniform float alpha; uniform float shadow;
-varying vec3 row; varying float down;
+uniform sampler2D page; uniform vec4 from; uniform float p; uniform float reach; uniform float alpha; uniform float shadow;
+varying vec3 row; varying float down; varying float toSlot; varying float lift;
 void main() {
-  if (shadow > 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, shadow * alpha); return; }
   // Measured along the row for every pixel, so straight lines in the picture bend smoothly.
-  vec2 spot = vec2((row.x - row.y) / (row.z - row.y), down);
-  gl_FragColor = vec4(texture2D(page, spot).rgb * alpha, alpha);
+  float wide = row.z - row.y;
+  vec2 spot = vec2((row.x - row.y) / wide, down);
+  // Round corners once it is off the ground.
+  float radius = (14.0 + reach) * lift + 0.01;
+  vec2 corner = radius - vec2(min(row.x - row.y, row.z - row.x), min(down, 1.0 - down) * from.w);
+  float inside = corner.x > 0.0 && corner.y > 0.0 ? 1.0 - smoothstep(radius - 1.0, radius, length(corner)) : 1.0;
+  if (shadow > 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, shadow * inside * alpha); return; }
+  // It curves away a little where it is narrow, and is in the shade where it goes in.
+  float bent = lift * (1.0 - wide / from.z);
+  float light = 1.0 - 0.13 * bent * pow(abs(spot.x * 2.0 - 1.0), 2.5) - 0.2 * lift * smoothstep(0.1, 0.5, p) * exp(-toSlot / 16.0);
+  gl_FragColor = vec4(texture2D(page, spot).rgb * light, 1.0) * inside * alpha;
 }`;
 
 /** One canvas over the whole window, so the profile can leave its own place. Null where the computer can't draw it: then the next person simply appears. */
@@ -176,7 +187,7 @@ function createStage() {
   canvas.className = "pointer-events-none fixed inset-0 z-20 h-full w-full";
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.genie = "";
-  const gl = canvas.getContext("webgl", { antialias: true, premultipliedAlpha: true });
+  const gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: true });
   const program = gl?.createProgram();
   if (!gl || !program) return null;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
@@ -205,8 +216,9 @@ function createStage() {
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const sharper = gl.getExtension("EXT_texture_filter_anisotropic");
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [from, to, view, p, reach, alpha, shadow] = ["from", "to", "view", "p", "reach", "alpha", "shadow"].map(uniform);
+  const [from, slot, view, p, reach, alpha, shadow] = ["from", "slot", "view", "p", "reach", "alpha", "shadow"].map(uniform);
 
   return {
     canvas,
@@ -216,7 +228,10 @@ function createStage() {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      // Stays sharp and calm where it is squeezed, instead of flickering.
+      gl.generateMipmap(gl.TEXTURE_2D);
+      if (sharper) gl.texParameterf(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       return texture;
     },
     free: (texture: WebGLTexture) => gl.deleteTexture(texture),
@@ -230,7 +245,7 @@ function createStage() {
       const rect = flight.from;
       gl.bindTexture(gl.TEXTURE_2D, flight.texture);
       gl.uniform4f(from, rect.x, rect.y, rect.width, rect.height);
-      gl.uniform2f(to, flight.to.x, flight.to.y);
+      gl.uniform3f(slot, flight.slot.left, flight.slot.right, flight.slot.y);
       gl.uniform2f(view, window.innerWidth, window.innerHeight);
       gl.uniform1f(p, progress);
       gl.uniform1f(alpha, opacity);
@@ -239,7 +254,7 @@ function createStage() {
         gl.uniform1f(shadow, dark);
         gl.drawArrays(gl.TRIANGLES, 0, corners.length / 2);
       };
-      for (const size of SHADOW) layer(size, 0.014 * Math.min(1, progress * 6) || 0.0001);
+      for (const size of SHADOW) layer(size, 0.02 * Math.min(1, progress * 5) || 0.0001);
       layer(0, 0);
     }
   };
