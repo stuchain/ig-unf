@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLeaving } from "../motion";
 import { useStore } from "../state/useStore";
 import { Button, Dialog } from "./ui";
 
@@ -6,16 +7,17 @@ import { Button, Dialog } from "./ui";
 export function UpdateStatus() {
   const { update, busy, restartToUpdate, openReleasePage } = useStore();
   const [open, setOpen] = useState(false);
+  const { shown, leaving } = useLeaving(open || null);
   if (!update) return null;
   const { status, version, notes, problem, progress } = update;
-  if (status === "downloading") return <span className="text-sm text-slate-400">Downloading version {version}… {progress}%</span>;
+  if (status === "downloading") return <span className="text-sm tabular-nums text-soft">Downloading version {version}… {progress}%</span>;
   const failedInstall = status === "failed" && problem === "install";
   if (status !== "ready" && status !== "manual" && !failedInstall) return null;
   return <>
-    <Button className="text-accent" onClick={() => setOpen(true)}>Version {version} {failedInstall ? "did not install" : "is ready"}</Button>
-    {open ? <Dialog title={failedInstall ? `Version ${version} did not install` : `Version ${version} is ready`}>
+    <Button onClick={() => setOpen(true)}>Version {version} {failedInstall ? "did not install" : "is ready"}</Button>
+    {shown ? <Dialog title={failedInstall ? `Version ${version} did not install` : `Version ${version} is ready`} leaving={leaving} onClose={() => setOpen(false)}>
       {notes ? <Notes text={notes} /> : null}
-      <p className="text-sm text-slate-400">
+      <p className="text-sm text-soft">
         {status === "ready" ? "If you choose Later, it is installed when you close the app."
           : failedInstall ? "You still have the version from before. You can download the new one and install it yourself."
           : "The app can't replace itself where it is now. Move it to Applications, or download the new version and install it yourself."}
@@ -33,7 +35,7 @@ export function UpdateStatus() {
 /** Release notes are a short Markdown list. Shown as plain text, so nothing in them can run or link anywhere. */
 function Notes({ text }: { text: string }) {
   const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
-  return <ul className="max-h-72 list-inside list-disc space-y-1 overflow-auto text-sm text-slate-300">
+  return <ul className="max-h-72 list-inside list-disc space-y-1 overflow-auto text-sm">
     {lines.map((line, i) => <li key={i}>{line.replace(/^([-*]|#+)\s+/, "").replace(/\*\*|`/g, "")}</li>)}
   </ul>;
 }
@@ -51,7 +53,7 @@ export function AboutVersion() {
     : problem === "download" ? `Version ${version} could not be downloaded. The app tries again later.`
     : problem === "install" ? `Version ${version} did not install.`
     : "New versions are found and downloaded by themselves.";
-  return <section className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-6 text-sm text-slate-400">
+  return <section className="flex flex-wrap items-center gap-3 text-sm text-soft">
     <p>ig-unf {currentVersion}. {text}</p>
     {status === "off" ? null : <Button disabled={status === "checking" || status === "downloading"} onClick={() => void checkForUpdate()}>Check for updates</Button>}
   </section>;

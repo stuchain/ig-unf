@@ -1,19 +1,71 @@
+@import "@fontsource-variable/instrument-sans/wght.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
   margin: 0;
-  background: #0b0b14;
-  color: #eef1ff;
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  background: #fff;
+  color: #111;
+  @apply font-sans;
 }
 
 :focus-visible {
-  outline: 2px solid #56f1d4;
+  outline: 2px solid #111;
   outline-offset: 2px;
+}
+
+.tracking-tighter {
+  word-spacing: 0.06em;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #a9abb1 transparent;
+}
+
+/* The same arrow on Mac and Windows, instead of each system's own. */
+.select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+}
+
+/* Motion. Things that appear come in from where they belong, and leave faster than they came. */
+:root {
+  --move: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --leave: 130ms cubic-bezier(0.4, 0, 1, 1);
+}
+@keyframes appear {
+  from { opacity: 0; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(-16px); }
+}
+@keyframes sink {
+  to { opacity: 0; transform: translateY(8px); }
+}
+@keyframes vanish {
+  to { opacity: 0; }
+}
+.appear { animation: appear var(--move) backwards; }
+.rise { animation: rise var(--move) backwards; }
+.slide-in { animation: slide-in var(--move) backwards; }
+.sink { animation: sink var(--leave) forwards; pointer-events: none; }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); animation: appear var(--move) backwards; }
+dialog.sink::backdrop { animation: vanish var(--leave) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

@@ -1,39 +1,45 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const STYLES = {
-  primary: "bg-accent text-black hover:bg-accent/85",
-  secondary: "bg-white/10 hover:bg-white/15",
-  quiet: "text-slate-300 hover:bg-white/10",
-  keep: "bg-emerald-700 hover:bg-emerald-600",
-  remove: "bg-rose-800 hover:bg-rose-700",
-  mute: "bg-amber-700 hover:bg-amber-600"
+  primary: "bg-ink text-white hover:bg-black/80",
+  secondary: "bg-fog hover:bg-line",
+  quiet: "hover:bg-fog"
 };
 
-export function Button({ look = "secondary", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES }) {
-  return <button type="button" {...props}
-    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${STYLES[look]} ${className}`} />;
-}
-
-export function Key({ children }: { children: ReactNode }) {
-  return <kbd aria-hidden className="rounded bg-black/30 px-1.5 font-sans text-xs opacity-80">{children}</kbd>;
+/** A shortcut is shown on the button and lets the keyboard press it on screen. */
+export function Button({ look = "secondary", shortcut, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES; shortcut?: string }) {
+  // Saving takes a few milliseconds, so the disabled look waits a little. Otherwise every decision would flicker.
+  return <button type="button" {...props} data-shortcut={shortcut}
+    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-[background-color,opacity,transform] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 disabled:delay-200 ${STYLES[look]} ${className}`}>
+    {children}{shortcut ? <kbd aria-hidden className="font-sans text-xs font-medium opacity-70">{shortcut}</kbd> : null}
+  </button>;
 }
 
 export function Warnings({ items }: { items: string[] }) {
   if (!items.length) return null;
-  return <ul className="space-y-1 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+  return <ul className="space-y-1 rounded-2xl bg-fog p-4 text-sm font-medium">
     {items.map((item) => <li key={item}>{item}</li>)}
   </ul>;
 }
 
-export function Dialog({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="fixed inset-0 z-20 grid place-items-center overflow-auto bg-black/70 p-6">
-    <section role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-xl space-y-4 rounded-xl border border-white/15 bg-surface p-6">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
-  </div>;
+/** A real modal window: Tab stays inside, Escape closes it, and the page behind can't be used. */
+export function Dialog({ title, leaving, onClose, children }: { title: string; leaving: boolean; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    // Closing it, rather than only removing it, gives the focus back to the button that opened it.
+    return () => element?.close();
+  }, []);
+  return <dialog ref={dialog} aria-label={title} onCancel={(event) => event.preventDefault()}
+    onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
+    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 rounded-3xl bg-white p-8 text-ink shadow-2xl ${leaving ? "sink" : "rise"}`}>
+    <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+    {children}
+  </dialog>;
 }
 
-export const selectClass = "rounded-lg border border-white/15 bg-surface px-2 py-2 text-sm";
+export const selectClass = "select rounded-full bg-fog py-2 pl-4 pr-8 text-sm font-medium transition-colors hover:bg-line disabled:opacity-40 disabled:delay-200";
+export const inputClass = "rounded-full bg-fog px-4 py-2 text-sm font-medium placeholder:text-soft";
 export const formatDate = (iso?: string) =>
   (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");

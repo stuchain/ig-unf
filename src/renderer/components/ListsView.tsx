@@ -1,27 +1,33 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
 import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
 import { useStore } from "../state/useStore";
+import { ListDots } from "./Dots";
 import { Button, formatDate } from "./ui";
 import { AboutVersion } from "./Updates";
 
 export function ListsView() {
   const { lastImport } = useStore();
-  return <div className="mx-auto w-full max-w-4xl space-y-8 overflow-auto px-6 py-8">
-    <DownloadOfferBanner />
-    {lastImport ? <><Suggestions /><Lists /><Changes /><ImportAgain /></> : <Welcome />}
-    <ExcelActions />
-    <ClaudeConnection />
-    <AboutVersion />
+  return <div className="min-h-0 flex-1 overflow-auto">
+    <div className="appear mx-auto w-full max-w-5xl space-y-12 px-8 pb-10 pt-6">
+      <DownloadOfferBanner />
+      {lastImport ? <><Suggestions /><Lists /><Changes /></> : <Welcome />}
+      <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+        {lastImport ? <ImportAgain /> : null}
+        <ExcelActions />
+        <ClaudeConnection />
+      </div>
+      <AboutVersion />
+    </div>
   </div>;
 }
 
 function DownloadOfferBanner() {
   const { offer, busy, previewExport, dismissOffer } = useStore();
   if (!offer) return null;
-  return <section role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
+  return <section role="status" className="rise flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
     <div className="min-w-0">
-      <h2 className="font-semibold">Instagram export found in your Downloads</h2>
-      <p className="break-all text-sm text-slate-300">{offer.fileName}, downloaded {formatDate(offer.modifiedAt)}</p>
+      <h2 className="text-lg font-semibold tracking-tight">Instagram export found in your Downloads</h2>
+      <p className="break-all text-sm">{offer.fileName}, downloaded {formatDate(offer.modifiedAt)}</p>
     </div>
     <div className="flex gap-2">
       <Button look="quiet" disabled={busy} onClick={() => void dismissOffer()}>Not this one</Button>
@@ -39,9 +45,9 @@ function ImportButtons() {
 }
 
 function Welcome() {
-  return <section className="space-y-5">
-    <h1 className="text-2xl font-semibold">Bring in your Instagram lists</h1>
-    <ol className="list-decimal space-y-2 pl-5 text-slate-300">
+  return <section className="space-y-7 pt-6">
+    <h1 className="text-5xl font-semibold leading-none tracking-tighter">Bring in your Instagram lists</h1>
+    <ol className="max-w-2xl list-decimal space-y-2 pl-5">
       <li>Ask Instagram for an export of your followers and following. The app opens the right page and shows what to pick.</li>
       <li>Download the zip when Instagram says it is ready. That can take a while, and you can close the app until then.</li>
       <li>The app finds the zip in your Downloads folder. You can also drop it anywhere on this window.</li>
@@ -59,24 +65,27 @@ function Lists() {
   });
   const unfinished = lists.find((list) => list.id === lastList && list.left > 0);
   return <section>
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">Your lists</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Following {lastImport!.counts.following.toLocaleString()}, followers {lastImport!.counts.followers.toLocaleString()}, from your export of {formatDate(lastImport!.exportedAt ?? lastImport!.importedAt)}
-        </p>
+        <h1 className="text-5xl font-semibold leading-none tracking-tighter">You follow {lastImport!.counts.following.toLocaleString()} people</h1>
+        <p className="mt-3 text-soft">{lastImport!.counts.followers.toLocaleString()} follow you. From your export of {formatDate(lastImport!.exportedAt ?? lastImport!.importedAt)}.</p>
       </div>
-      {unfinished ? <Button look="primary" onClick={() => openQueue(unfinished.id)}>Continue: {unfinished.title}, {unfinished.left} left</Button> : null}
+      {unfinished ? <Button look="primary" className="px-6 py-3 text-base" onClick={() => openQueue(unfinished.id)}>Continue: {unfinished.title}, {unfinished.left.toLocaleString()} left</Button> : null}
     </div>
-    <ul className="divide-y divide-white/10 rounded-xl border border-white/10 bg-surface">
-      {lists.map((list) => <li key={list.id} className="flex items-center gap-4 p-4">
-        <div className="w-20 text-right text-2xl font-semibold tabular-nums">{list.total.toLocaleString()}</div>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-medium">{list.title}</h2>
-          <p className="text-sm text-slate-400">{list.description}</p>
-        </div>
-        <p className="text-sm text-slate-400">{!list.total || list.id === "unavailable" ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</p>
-        <Button disabled={!list.total} aria-label={`Review: ${list.title}`} onClick={() => openQueue(list.id)}>{list.id === "unavailable" ? "Look" : "Review"}</Button>
+    <ul className="-mx-5">
+      {lists.map((list) => <li key={list.id}>
+        <button type="button" disabled={!list.total} aria-label={`Review: ${list.title}`} aria-describedby={`about-${list.id}`} onClick={() => openQueue(list.id)}
+          className="flex w-full items-center gap-6 rounded-3xl px-5 py-4 text-left transition-colors enabled:hover:bg-fog disabled:opacity-50">
+          <span className="w-16 shrink-0"><ListDots id={list.id} /></span>
+          <span id={`about-${list.id}`} className="flex min-w-0 flex-1 items-center gap-6">
+            <span className="min-w-0 flex-1">
+              <span className="block text-xl font-semibold tracking-tight">{list.title}</span>
+              <span className="block text-sm text-soft">{list.description}</span>
+            </span>
+            <span className="shrink-0 text-sm text-soft">{!list.total || list.id === "unavailable" ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</span>
+            <span className="w-28 shrink-0 text-right text-4xl font-semibold tracking-tighter tabular-nums">{list.total.toLocaleString()}</span>
+          </span>
+        </button>
       </li>)}
     </ul>
   </section>;
@@ -92,28 +101,28 @@ function Changes() {
     { title: "You no longer follow", names: changes.noLongerFollowing }
   ];
   return <section>
-    <h2 className="mb-2 text-lg font-semibold">Since your previous export</h2>
-    <p className="mb-3 text-sm text-slate-400">Someone who changed their username shows up as one person gone and one new.</p>
-    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-xl border border-white/10 bg-surface p-3">
-      <summary className="cursor-pointer text-sm">{title} ({names.length})</summary>
-      <ul className="mt-2 max-h-48 overflow-auto text-sm text-slate-300">{names.map((name) => <li key={name} className="break-all py-0.5">@{name}</li>)}</ul>
+    <h2 className="mb-1 text-xl font-semibold tracking-tight">Since your previous export</h2>
+    <p className="mb-3 text-sm text-soft">Someone who changed their username shows up as one person gone and one new.</p>
+    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
+      <summary className="cursor-pointer text-sm font-semibold">{title} ({names.length})</summary>
+      <ul className="mt-2 max-h-48 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-all py-0.5">@{name}</li>)}</ul>
     </details>)}</div>
   </section>;
 }
 
 function ImportAgain() {
   return <section>
-    <h2 className="mb-1 text-lg font-semibold">Update your lists</h2>
-    <p className="mb-3 text-sm text-slate-400">Import a new export the same way. Your decisions are kept, and unfollows you have finished are ticked off.</p>
+    <h2 className="mb-1 text-xl font-semibold tracking-tight">Update your lists</h2>
+    <p className="mb-3 text-sm text-soft">Import a new export the same way. Your decisions are kept, and unfollows you have finished are ticked off.</p>
     <ImportButtons />
   </section>;
 }
 
 function ExcelActions() {
   const { busy, lastImport, earlierWorkbook, pickWorkbook, openEarlierWorkbook, exportWorkbook } = useStore();
-  return <section className="border-t border-white/10 pt-6">
-    <h2 className="mb-1 text-lg font-semibold">Excel</h2>
-    <p className="mb-3 text-sm text-slate-400">Bring in decisions from an earlier Excel file, or save everything to a new one.</p>
+  return <section>
+    <h2 className="mb-1 text-xl font-semibold tracking-tight">Excel</h2>
+    <p className="mb-3 text-sm text-soft">Bring in decisions from an earlier Excel file, or save everything to a new one.</p>
     <div className="flex flex-wrap gap-2">
       {earlierWorkbook ? <Button disabled={busy} title={earlierWorkbook} onClick={() => void openEarlierWorkbook()}><FileSpreadsheet size={16} />Use the file from the previous version</Button> : null}
       <Button disabled={busy} onClick={() => void pickWorkbook()}><FileSpreadsheet size={16} />Bring in decisions</Button>
@@ -126,10 +135,10 @@ function Suggestions() {
   const { suggestions, accounts, busy, openQueue, clearSuggestions } = useStore();
   const count = openSuggestions(suggestions, accounts).length;
   if (!count) return null;
-  return <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
+  return <section className="rise flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
     <div>
-      <h2 className="font-semibold">Suggested by Claude: {count} {count === 1 ? "account" : "accounts"}</h2>
-      <p className="text-sm text-slate-300">Nothing is decided until you approve it.</p>
+      <h2 className="text-lg font-semibold tracking-tight">Suggested by Claude: {count} {count === 1 ? "account" : "accounts"}</h2>
+      <p className="text-sm">Nothing is decided until you approve it.</p>
     </div>
     <div className="flex gap-2">
       <Button look="quiet" disabled={busy} onClick={() => void clearSuggestions()}>Clear all</Button>
@@ -140,9 +149,9 @@ function Suggestions() {
 
 function ClaudeConnection() {
   const { busy, lastImport, connectClaude } = useStore();
-  return <section className="border-t border-white/10 pt-6">
-    <h2 className="mb-1 text-lg font-semibold">Claude</h2>
-    <p className="mb-3 text-sm text-slate-400">
+  return <section>
+    <h2 className="mb-1 text-xl font-semibold tracking-tight">Claude</h2>
+    <p className="mb-3 text-sm text-soft">
       Let the Claude desktop app read your lists and suggest who to unfollow. You approve each suggestion here. What it reads (usernames, dates, your decisions and notes) is sent to Claude.
     </p>
     <Button disabled={busy || !lastImport} onClick={() => void connectClaude()}><Plug size={16} />Connect Claude</Button>
