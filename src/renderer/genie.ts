@@ -4,11 +4,15 @@ import { animate, motionLevel } from "./motion";
 
 /**
  * The profile lifts off like a sheet of paper and slides into the button you pressed. Undo brings it back out.
+ * When you decide fast, only the icon plays and the pages change with a short fade, because a whole screen that moves every second is tiring.
  * It is a picture of the Instagram page, bent on the graphics card. The page itself is not touched.
  */
 
 /** Long enough for a slow computer. After that the next person is worth more than the movement. */
 const PICTURE_MS = 350;
+/** Sooner than this after the last person counts as fast. The picture is then only for Undo, so it is waited for less. */
+const FAST_MS = 2000;
+const FAST_PICTURE_MS = 120;
 const HOLD_MS = 2500;
 const FADE_MS = 180;
 /** On the way back the button is done long before the profile is. */
@@ -25,6 +29,7 @@ const SHADOW = [1, 3, 6, 10, 15, 21, 28, 36];
 
 interface Flight {
   texture: WebGLTexture;
+  picture: ImageBitmap;
   from: DOMRect;
   /** The slot it slides into: as wide as the button, at the edge above it. */
   slot: { left: number; right: number; y: number };
@@ -42,40 +47,53 @@ export const pane: { element: HTMLElement | null; ready: boolean } = { element: 
 /** Kept for Undo. */
 let last: { username: string; picture: ImageBitmap; from: DOMRect; shortcut: string } | null = null;
 let flights: Flight[] = [];
+let drawing = false;
+let lastLeft = -Infinity;
+/** Goes up with every other person on screen, so a late start notices that it is too late. */
+let turn = 0;
 let stage: ReturnType<typeof createStage> | undefined;
 
 /** Takes a picture of the profile before it is replaced. The result sends it into the button with that shortcut. */
 export async function takePicture(username: string): Promise<(shortcut: string) => void> {
   const { element, ready } = pane;
-  const onlyIcon = (shortcut: string) => playIcon(findButton(shortcut));
+  const fast = performance.now() - lastLeft < FAST_MS;
+  const onlyIcon = (shortcut: string) => { lastLeft = performance.now(); playIcon(findButton(shortcut)); };
   if (!element || !ready || motionLevel() === "little") return onlyIcon;
-  const timeout = new Promise<null>((resolve) => { setTimeout(() => resolve(null), PICTURE_MS); });
+  const timeout = new Promise<null>((resolve) => { setTimeout(() => resolve(null), fast ? FAST_PICTURE_MS : PICTURE_MS); });
   const taken = api.takePicture().then((jpeg) => (jpeg ? createImageBitmap(new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" })) : null)).catch(() => null);
   const picture = await Promise.race([taken, timeout]);
   if (!picture) return onlyIcon;
   return (shortcut) => {
     last?.picture.close();
-    last = { username, picture, from: element.getBoundingClientRect(), shortcut };
-    if (!fly(false)) onlyIcon(shortcut);
+    last = { username, picture, from: place() ?? element.getBoundingClientRect(), shortcut };
+    if (fast || !fly(false)) onlyIcon(shortcut); else lastLeft = performance.now();
   };
 }
 
 /** Undo: the same profile comes back out of the button, and stays until the page itself is there again. */
 export function bringBack(username: string): void {
-  if (last?.username !== username) return;
-  if (pane.element) last.from = pane.element.getBoundingClientRect();
-  fly(true);
+  const mine = turn;
+  // The buttons and the page may only be there again after the next frame, for example after the last person.
+  requestAnimationFrame(() => { if (mine === turn && last?.username === username) fly(true); });
 }
 
 /** Someone else is on screen now, so a profile that came back must not stay in front of them. */
 export function letGo(): void {
+  turn++;
   for (const flight of flights) if (flight.back) flight.fading ??= performance.now();
   coverPane(false);
+  if (pane.element) pane.element.style.animation = "";
 }
+
+/** Where the page is, also while the page itself is still growing to its full size. */
+const place = () => pane.element?.parentElement?.getBoundingClientRect();
 
 /** The page itself waits out of sight while its picture comes back. Only clipped, so it keeps the keyboard. */
 function coverPane(covered: boolean): void {
-  if (pane.element) pane.element.style.clipPath = covered ? "inset(100%)" : "";
+  if (!pane.element) return;
+  pane.element.style.clipPath = covered ? "inset(100%)" : "";
+  // Its picture has already come in, so the page doesn't do that again.
+  if (covered) pane.element.style.animation = "none";
 }
 
 export function stopGenie(): void {
@@ -88,23 +106,38 @@ const findButton = (shortcut: string) => document.querySelector(`[data-shortcut=
 /** False when there is nothing to show it with. */
 function fly(back: boolean): boolean {
   const level = motionLevel();
-  if (!last || level === "little" || !last.from.width) return false;
+  const from = back ? place() ?? last?.from : last?.from;
+  if (!last || level === "little" || !from?.width) return false;
   const button = findButton(last.shortcut);
   if (!button) return false;
   if (stage === undefined) stage = createStage();
   if (!stage) return false;
-  const target = button.getBoundingClientRect();
   const ms = FLIGHT_MS[level];
   document.body.append(stage.canvas);
-  if (!flights.length) requestAnimationFrame(draw);
-  flights.push({
-    texture: stage.upload(last.picture), from: last.from, slot: { left: target.left + SLOT_INSET, right: target.right - SLOT_INSET, y: last.from.bottom },
-    clock: stage.canvas.animate([], { duration: ms, fill: "forwards" }), button, back
-  });
+  const clock = stage.canvas.animate([], { duration: ms, fill: "forwards" });
+  if (back) {
+    // Undo while it is still on its way in: it turns around where it is.
+    const away = flights.findIndex((flight) => !flight.back && flight.picture === last?.picture);
+    const [flight] = away < 0 ? [] : flights.splice(away, 1);
+    if (flight) { clock.currentTime = ms * (1 - (flight.clock.effect?.getComputedTiming().progress ?? 1)); stage.free(flight.texture); }
+  }
+  flights.push({ texture: stage.upload(last.picture), picture: last.picture, from, slot: slotOf(button, from), clock, button, back });
+  if (!drawing) { drawing = true; requestAnimationFrame(draw); }
   playIcon(button, back ? LETS_GO_MS : ms + ICON_AFTER_MS);
   if (back) { gulp(button); coverPane(true); }
   return true;
 }
+
+function slotOf(button: Element, from: DOMRect): Flight["slot"] {
+  const { left, right } = button.getBoundingClientRect();
+  return { left: left + SLOT_INSET, right: right - SLOT_INSET, y: from.bottom };
+}
+
+// Half way in, there is no right place for it any more. One that came back stays on its page instead.
+window.addEventListener("resize", () => {
+  for (const { back, texture } of flights) if (!back) stage?.free(texture);
+  flights = flights.filter(({ back }) => back);
+});
 
 /** The button swallows, or lets go. */
 function gulp(button: Element): void {
@@ -114,7 +147,7 @@ function gulp(button: Element): void {
 }
 
 function draw(now: number): void {
-  if (!stage) return;
+  if (!stage) { drawing = false; return; }
   const { canvas, clear, bend, free } = stage;
   clear();
   flights = flights.filter((flight) => {
@@ -123,18 +156,23 @@ function draw(now: number): void {
     if (passed === 1) {
       if (!back) gulp(button);
       flight.arrived ??= now;
-      if (!back || pane.ready || now - flight.arrived > HOLD_MS) {
-        flight.fading ??= now;
-        if (back) coverPane(false);
+      if (back && flight.fading === undefined && (pane.ready || now - flight.arrived > HOLD_MS)) {
+        flight.fading = now;
+        coverPane(false);
+        // A page that is this late comes in by itself, like any other.
+        if (!pane.ready && pane.element) pane.element.style.animation = "";
       }
     }
+    // The window or the list may have changed size while it waits for the page.
+    const rect = back && flight.fading === undefined ? place() : undefined;
+    if (rect?.width) { flight.from = rect; flight.slot = slotOf(button, rect); }
     const progress = back ? 1 - passed : passed;
     const alpha = flight.fading === undefined ? 1 : 1 - (now - flight.fading) / FADE_MS;
-    if (passed === 1 && (!back || alpha <= 0)) { free(texture); return false; }
+    if (alpha <= 0 || (passed === 1 && !back)) { free(texture); return false; }
     bend(flight, progress, Math.min(1, Math.max(0, alpha)));
     return true;
   });
-  if (flights.length) requestAnimationFrame(draw); else canvas.remove();
+  if (flights.length) requestAnimationFrame(draw); else { drawing = false; canvas.remove(); }
 }
 
 const VERTEX = `
@@ -200,7 +238,7 @@ function createStage() {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
   // After the computer sleeps or changes graphics card, a new canvas is made for the next person.
-  canvas.addEventListener("webglcontextlost", () => { flights = []; canvas.remove(); stage = undefined; });
+  canvas.addEventListener("webglcontextlost", () => { flights = []; canvas.remove(); stage = undefined; coverPane(false); });
 
   const corners: number[] = [];
   for (let row = 0; row < ROWS; row++) {

@@ -304,15 +304,54 @@ test("uses the dark or light colours you choose, also after a restart", async ()
   await expect.poll(ground).toBe("rgb(255, 255, 255)");
 });
 
+test("never shows a page from before under the next name", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `person${i + 10}`);
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: names, followers: [] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await app.evaluate(({ session }) => {
+    const { protocol } = session.fromPartition("persist:ig-unf");
+    protocol.unhandle("https");
+    let asked = 0;
+    protocol.handle("https", async () => {
+      await new Promise((resolve) => { setTimeout(resolve, [30, 120, 60, 200][asked++ % 4]); });
+      return new Response("<title>Instagram</title>", { headers: { "content-type": "text/html" } });
+    });
+  });
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(page.locator("webview.settle")).toBeVisible();
+  // Looks at every frame: a page that is shown has to belong to the name above it.
+  await page.evaluate(() => {
+    const seen = window as unknown as { wrong: string[] };
+    seen.wrong = [];
+    const look = () => {
+      const pane = document.querySelector<HTMLElement & { getURL(): string }>("webview.settle");
+      const name = document.querySelector("h1")?.textContent;
+      if (pane && !pane.getURL().endsWith(`/${name}/`)) seen.wrong.push(`${name}: ${pane.getURL()}`);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (const [i, key] of ["k", "r", "k", "Control+z", "k", "m", "Control+z", "Control+z", "s", "k", "r", "k", "Control+z", "m"].entries()) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout([40, 140, 90, 250, 20][i % 5]);
+  }
+  await expect(page.locator("webview.settle")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
+  expect(await page.evaluate(() => (window as unknown as { wrong: string[] }).wrong)).toEqual([]);
+});
+
 test("moves as much as you choose, also after a restart", async () => {
   await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: ["ann", "bob", "cat", "dan"], followers: ["dan"] }, new Date("2026-12-20T00:00:00Z"));
   await open();
   await importOffered();
   // Counts the pictures of profiles that fly into a button.
   const watch = () => page.evaluate(() => {
-    const seen = window as unknown as { flights: number };
+    const seen = window as unknown as { flights?: number };
+    const watching = seen.flights !== undefined;
     seen.flights = 0;
-    new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLCanvasElement) seen.flights++; }).observe(document.body, { childList: true });
+    if (watching) return;
+    new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLCanvasElement) seen.flights!++; }).observe(document.body, { childList: true });
   });
   const flights = () => page.evaluate(() => (window as unknown as { flights: number }).flights);
   const canDraw = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl")));
@@ -343,8 +382,25 @@ test("moves as much as you choose, also after a restart", async () => {
   await expect(heading("ann")).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator("webview")).toHaveCSS("clip-path", "none");
-  // Nothing gets lost when you decide faster than it moves.
+  // Nothing gets lost when you decide faster than it moves, and then the profiles only fade.
+  await loaded();
+  await watch();
+  const start = Date.now();
   for (const name of ["bob", "cat"]) { await page.keyboard.press("k"); await expect(heading(name)).toBeVisible(); }
+  await loaded();
+  await page.keyboard.press("m");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  // Only the first of the three can have been slow enough to fly.
+  if (Date.now() - start < 1900) expect(await flights()).toBeLessThanOrEqual(1);
+  await expect(page.locator("canvas")).toHaveCount(0);
+
+  // Undo brings the last person back too, although the buttons were gone.
+  await page.keyboard.press("Control+z");
+  await expect(heading("cat")).toBeVisible();
+  await loaded();
+  await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("webview")).toHaveCSS("clip-path", "none");
+  await expect(page.locator("webview")).toHaveCSS("opacity", "1");
   await page.keyboard.press("m");
   await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
 

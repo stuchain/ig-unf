@@ -119,6 +119,9 @@ body {
 .nudge { animation: pop var(--move) backwards, shake 400ms 120ms ease-in-out; }
 .sink { animation: sink var(--leave) forwards; pointer-events: none; }
 .settle { animation: settle var(--move) backwards; }
+.leave { opacity: 0; transition: opacity 110ms linear; }
+/* A picture of the page is moving in front of it, so the page itself is gone at once. */
+body:has(> [data-genie]) .leave { transition: none; }
 .roll { animation: roll var(--move) backwards; }
 .drop-in { animation: drop-in var(--move) calc(var(--turn, 0) * var(--wait) * 0.7 + 90ms) backwards; }
 .drop-out { animation: drop-out 260ms calc(var(--turn, 0) * var(--wait) * 0.4) cubic-bezier(0.5, 0, 1, 0.6) forwards; }
