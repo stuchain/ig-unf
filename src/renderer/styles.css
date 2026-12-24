@@ -1,19 +1,29 @@
+@import "@fontsource-variable/instrument-sans/wght.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
   margin: 0;
-  background: #0b0b14;
-  color: #eef1ff;
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  background: #fff;
+  color: #111;
+  @apply font-sans;
 }
 
 :focus-visible {
-  outline: 2px solid #56f1d4;
+  outline: 2px solid #111;
   outline-offset: 2px;
+}
+
+.tracking-tighter {
+  word-spacing: 0.06em;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #a9abb1 transparent;
 }

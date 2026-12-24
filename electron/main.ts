@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
 import { AppService } from "../src/main/appService";
 import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
@@ -15,7 +15,7 @@ if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.jo
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1480, height: 920, minWidth: 1000, minHeight: 640, backgroundColor: "#0b0b14", autoHideMenuBar: true,
+    width: 1480, height: 920, minWidth: 1000, minHeight: 640, backgroundColor: "#ffffff", autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true }
   });
   mainWindow = window;
@@ -29,6 +29,8 @@ function createWindow(): void {
 }
 
 async function start(): Promise<void> {
+  // The app is black on white, so its title bar and menus are light whatever the computer uses.
+  nativeTheme.themeSource = "light";
   await app.whenReady();
   const downloadsFolder = (!app.isPackaged && process.env.IG_UNF_DOWNLOADS) || app.getPath("downloads");
   const updater = createUpdater((state) => mainWindow?.webContents.send("ig-unf:update", state));

@@ -7,6 +7,7 @@ import { GetExportView } from "./components/GetExportView";
 import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportDialogs";
 import { ListsView } from "./components/ListsView";
 import { ReviewView } from "./components/ReviewView";
+import { Logo } from "./components/Dots";
 import { Button, selectClass } from "./components/ui";
 import { UpdateStatus } from "./components/Updates";
 import { handleShortcut, onKeyDown } from "./shortcuts";
@@ -48,26 +49,26 @@ export function App() {
     </main> : null}
     <ExportPreviewDialog />
     <WorkbookPreviewDialog />
-    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-black/70 text-xl font-semibold">Drop the export here</div> : null}
+    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-white/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
   </div>;
 }
 
 function Header() {
   const { view, queue, accounts, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
-  const tab = (active: boolean) => (active ? "bg-white/10 text-white" : "");
+  const tab = (active: boolean) => (active ? "" : "font-medium text-soft");
   const inTodo = view === "review" && queue === "todo";
-  return <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2">
-    <span className="mr-3 font-semibold text-accent">ig-unf</span>
+  return <header className="flex flex-wrap items-center gap-2 px-6 py-2.5">
+    <Logo className="mr-2" />
     <nav className="flex gap-1">
-      <Button look="quiet" className={tab(!inTodo)} onClick={() => show("lists")}>Lists</Button>
-      <Button look="quiet" className={tab(inTodo)} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
+      <Button look="quiet" className={tab(!inTodo)} aria-current={inTodo ? undefined : "page"} onClick={() => show("lists")}>Lists</Button>
+      <Button look="quiet" className={tab(inTodo)} aria-current={inTodo ? "page" : undefined} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
     </nav>
     <div className="ml-auto flex items-center gap-3">
       <UpdateStatus />
       <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title="Ctrl+Z. Only changes the app, not Instagram."><Undo2 size={16} />{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</Button>
-      <label className="flex items-center gap-2 text-sm text-slate-400">Open profiles in
-        <select value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-white`}>
+      <label className="flex items-center gap-2 text-sm text-soft">Open profiles in
+        <select value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-ink`}>
           <option value="embedded">This window</option><option value="default">Default browser</option><option value="chrome">Chrome</option>
           <option value="brave">Brave</option><option value="firefox">Firefox</option><option value="edge">Edge</option>
         </select>
@@ -80,7 +81,7 @@ function Header() {
 function Message() {
   const { error, notice, dismissMessage } = useStore();
   if (!error && !notice) return null;
-  return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-4 py-2 text-sm ${error ? "bg-rose-950 text-rose-100" : "bg-emerald-950 text-emerald-100"}`}>
+  return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-6 py-2.5 text-sm font-medium ${error ? "bg-ink text-white" : "bg-fog"}`}>
     <span className="break-words">{error ?? notice}</span>
     <button type="button" aria-label="Dismiss" onClick={dismissMessage}><X size={16} /></button>
   </div>;
@@ -89,7 +90,7 @@ function Message() {
 function OfferStrip() {
   const { offer, busy, previewExport } = useStore();
   if (!offer) return null;
-  return <div role="status" className="flex items-center justify-between gap-4 bg-accent/10 px-4 py-2 text-sm">
+  return <div role="status" className="flex items-center justify-between gap-4 bg-fog px-6 py-2 text-sm">
     <span className="break-all">Your export is in Downloads: {offer.fileName}</span>
     <Button look="primary" disabled={busy} onClick={() => void previewExport(offer.path)}>Import this</Button>
   </div>;

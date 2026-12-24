@@ -51,7 +51,7 @@ const pressInPane = (key: string, focusBox = false) => app.evaluate(async ({ web
   pane.sendInputEvent({ type: "keyDown", keyCode: keyCode as string });
   pane.sendInputEvent({ type: "keyUp", keyCode: keyCode as string });
 }, [key, focusBox] as const);
-const heading = (name: string) => page.getByRole("heading", { name: `@${name}` });
+const heading = (name: string) => page.getByRole("heading", { name: new RegExp(`^${name}( Close friend)?$`) });
 const importOffered = async () => {
   await page.getByRole("button", { name: "Import this" }).click();
   await page.getByRole("button", { name: "Import", exact: true }).click();
@@ -124,6 +124,7 @@ test("keeps moving past profiles that are gone, however many come in a row", asy
   await expect(page.getByText("Checking that Instagram still shows other profiles")).toBeVisible();
   await expect(heading("here")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show list" }).click();
   await expect(page.getByText("Not available", { exact: true })).toHaveCount(gone.length);
   // The windows used for checking are closed again.
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);

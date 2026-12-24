@@ -1,6 +1,6 @@
 {
   "name": "ig-unf",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {
@@ -32,6 +32,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.63.0",
@@ -81,7 +82,8 @@
       "output": "release"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.png"
     },
     "nsis": {
       "oneClick": true,
@@ -105,6 +107,7 @@
         }
       ],
       "category": "public.app-category.utilities",
+      "icon": "assets/icon-mac.png",
       "identity": "-",
       "artifactName": "ig-unf-${version}-mac-${arch}.${ext}",
       "extendInfo": {
@@ -115,6 +118,7 @@
     "linux": {
       "target": "AppImage",
       "category": "Utility",
+      "icon": "assets/icon.png",
       "artifactName": "ig-unf-${version}.${ext}"
     },
     "publish": {

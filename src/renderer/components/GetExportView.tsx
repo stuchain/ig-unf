@@ -11,9 +11,9 @@ export function GetExportView() {
         <div className="space-y-4"><p>The export page is open in your browser.</p><Button onClick={() => void getExport()}>Open it again</Button></div>
       </div>}
     </div>
-    <aside className="w-80 shrink-0 space-y-4 overflow-auto border-l border-white/10 p-5 text-sm">
-      <h1 className="text-lg font-semibold">What to pick on Instagram</h1>
-      <ol className="list-decimal space-y-3 pl-5 text-slate-300">
+    <aside className="w-80 shrink-0 space-y-5 overflow-auto bg-fog px-6 py-5 text-sm">
+      <h1 className="text-2xl font-semibold tracking-tight">What to pick on Instagram</h1>
+      <ol className="list-decimal space-y-3 pl-5">
         <li>Log in if Instagram asks, then choose <b>Create export</b> and your profile.</li>
         <li>Choose <b>Export to device</b>.</li>
         <li>Under the information to include, clear everything and pick only <b>Followers and following</b>.</li>
@@ -21,8 +21,8 @@ export function GetExportView() {
         <li>Start the export. HTML and JSON both work.</li>
         <li>Instagram tells you when it is ready. Come back to this page and download it.</li>
       </ol>
-      <p className="text-slate-400">Instagram sometimes renames these options, so the wording may differ a little.</p>
-      <Button className="w-full" onClick={() => show("lists")}>Back to lists</Button>
+      <p className="text-soft">Instagram sometimes renames these options, so the wording may differ a little.</p>
+      <Button look="primary" className="w-full" onClick={() => show("lists")}>Back to lists</Button>
     </aside>
   </div>;
 }
