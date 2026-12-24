@@ -11,7 +11,7 @@ export function handleShortcut(key: string): void {
   if (key === "undo") return void undo();
   if (view !== "review") return;
   showPress(SAME_KEY[key] ?? key);
-  if (key === "s") return skip();
+  if (key === "s") return void skip();
   if (queue === "unavailable") return;
   if (key === "x") return void setUnavailable(true);
   if (queue === "todo") {

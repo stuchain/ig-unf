@@ -49,6 +49,8 @@ Import your Instagram export, then press **Use the file from the previous versio
 - "Sorry, this page isn't available" means the account was deleted, deactivated or suspended, or it blocked you. Instagram doesn't say which. The app moves these to **Profile not available** by itself when profiles open in its own window (Instagram in English or Greek). Otherwise press **Not available**. After every three in a row, the app opens Instagram's own profile in the background. If that isn't shown either, Instagram is limiting you, and the app stops.
 - Instagram identifies people by username. Someone who renamed their account looks like one person gone and one new.
 - Meta may ask for extra login steps inside the app. If that is a problem, choose a browser under **Open profiles in**.
+- The app is light or dark like your computer. To choose yourself, use **Appearance** at the bottom of the Lists screen.
+- **Animations**, next to it, sets how much the app moves: Little, Medium or A lot. If your computer is set to reduce motion, the app stays on Little.
 
 ## Your data
 

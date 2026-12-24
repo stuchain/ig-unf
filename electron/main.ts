@@ -4,10 +4,12 @@ import { AppService } from "../src/main/appService";
 import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
-import { checkInstagram, setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
+import { checkInstagram, setUpInstagramPane, setUpPaneDownloads, takePicture } from "./instagramPane";
 import { createUpdater } from "./updates";
 
 const PAGE = path.join(__dirname, "..", "..", "dist", "index.html");
+/** The page's own colour, so opening or resizing the window doesn't flash. */
+const pageColor = () => (nativeTheme.shouldUseDarkColors ? "#111112" : "#ffffff");
 let mainWindow: BrowserWindow | null = null;
 
 // The installed app keeps using the same folder as earlier versions, so the Instagram login carries over.
@@ -15,7 +17,7 @@ if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.jo
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1480, height: 920, minWidth: 1000, minHeight: 640, backgroundColor: "#ffffff", autoHideMenuBar: true,
+    width: 1480, height: 920, minWidth: 1000, minHeight: 640, backgroundColor: pageColor(), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true }
   });
   mainWindow = window;
@@ -29,8 +31,6 @@ function createWindow(): void {
 }
 
 async function start(): Promise<void> {
-  // The app is black on white, so its title bar and menus are light whatever the computer uses.
-  nativeTheme.themeSource = "light";
   await app.whenReady();
   const downloadsFolder = (!app.isPackaged && process.env.IG_UNF_DOWNLOADS) || app.getPath("downloads");
   const updater = createUpdater((state) => mainWindow?.webContents.send("ig-unf:update", state));
@@ -46,6 +46,8 @@ async function start(): Promise<void> {
       if (await shell.openPath(file)) shell.showItemInFolder(file);
     },
     checkInstagram,
+    setTheme: (theme) => { nativeTheme.themeSource = theme; },
+    takePicture,
     openDefaultBrowser: (url) => shell.openExternal(url),
     async pickFile({ title, name, extension }) {
       const result = await dialog.showOpenDialog({ title, filters: [{ name, extensions: [extension] }], properties: ["openFile"] });
@@ -75,6 +77,7 @@ async function start(): Promise<void> {
   });
   setUpPaneDownloads(downloadsFolder, (offer) => mainWindow?.webContents.send("ig-unf:download", offer));
   createWindow();
+  nativeTheme.on("updated", () => mainWindow?.setBackgroundColor(pageColor()));
   void updater.start();
   app.on("activate", () => { if (!mainWindow) createWindow(); });
 }

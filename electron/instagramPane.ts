@@ -1,6 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
-import { BrowserWindow, session, shell, type Input, type WebContents } from "electron";
+import { BrowserWindow, nativeImage, session, shell, type Input, type WebContents } from "electron";
 import { isAllowedInPane, parseUsername, profileUrl } from "../src/shared/instagram";
 import type { DownloadOffer, ProfileCheck } from "../src/shared/types";
 
@@ -31,6 +31,34 @@ const ISOLATED_WORLD = 1000;
 /** Instagram fills in its pages after they load, so the message can appear a little later. */
 const NOT_AVAILABLE_CHECKS_MS = [300, 700, 1000, 2000, 3000];
 
+let shownPane: WebContents | null = null;
+const PICTURE_AGAIN_MS = 30;
+
+/** What the pane shows now, for the animation that carries it away. */
+export async function takePicture(): Promise<Uint8Array | null> {
+  if (!shownPane || shownPane.isDestroyed()) return null;
+  const pane = shownPane;
+  const capture = () => pane.capturePage().catch(() => null);
+  let picture = await capture();
+  if (!picture || picture.isEmpty()) {
+    // Right after a page comes in there can be nothing to take a picture of yet. A moment later there is.
+    await new Promise((resolve) => { setTimeout(resolve, PICTURE_AGAIN_MS); });
+    if (pane.isDestroyed()) return null;
+    picture = await capture();
+  }
+  if (!picture || picture.isEmpty()) return null;
+  const pixels = picture.toBitmap();
+  if (pixels[3] === 255) return picture.toJPEG(90);
+  // A page without a ground of its own is see-through here and white on screen. JPEG would make it black.
+  for (let i = 0; i < pixels.length; i += 4) {
+    const missing = 255 - pixels[i + 3];
+    if (missing) for (let part = i; part < i + 4; part++) pixels[part] += missing;
+  }
+  const [scale] = picture.getScaleFactors();
+  const { width, height } = picture.getSize(scale);
+  return nativeImage.createFromBitmap(pixels, { width: Math.round(width * scale), height: Math.round(height * scale) }).toJPEG(90);
+}
+
 /** Limits what the embedded Instagram page can do, and connects its shortcuts and downloads to the app. */
 export function setUpInstagramPane(window: BrowserWindow): void {
   window.webContents.on("will-attach-webview", (event, preferences, params) => {
@@ -41,6 +69,7 @@ export function setUpInstagramPane(window: BrowserWindow): void {
     if (params.partition !== PANE_PARTITION || !(params.src === "about:blank" || isAllowedInPane(params.src))) event.preventDefault();
   });
   window.webContents.on("did-attach-webview", (_event, pane) => {
+    shownPane = pane;
     pane.on("will-navigate", (event) => {
       if (isAllowedInPane(event.url)) return;
       event.preventDefault();

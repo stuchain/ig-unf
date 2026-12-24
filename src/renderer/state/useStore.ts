@@ -1,12 +1,15 @@
 import { create } from "zustand";
 import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, UpdateState, WorkbookPreview } from "../../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, MotionLevel, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
+import { bringBack, letGo, takePicture } from "../genie";
+import { spreadFrom } from "../motion";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
 export type Queue = ListId | "todo" | "suggested";
 /** After this many unavailable profiles in a row, the app checks that Instagram isn't limiting you before it goes on. */
 const UNAVAILABLE_BEFORE_CHECK = 3;
+const COLOURS_MS = 60;
 
 export type View = "lists" | "getExport" | "review";
 
@@ -19,6 +22,8 @@ interface Store {
   accounts: Record<string, Account>;
   lastImport?: ImportRecord;
   browser: BrowserType;
+  theme: Theme;
+  motion: MotionLevel;
   lastList?: string;
   undoLabel?: string;
   earlierWorkbook?: string;
@@ -58,11 +63,13 @@ interface Store {
   showProfile(): void;
   finish(): Promise<void>;
   setDone(username: string, done: boolean): Promise<void>;
-  skip(): void;
+  skip(): Promise<void>;
   setUnavailable(unavailable: boolean): Promise<void>;
   profileUnavailable(username: string): Promise<void>;
   undo(): Promise<void>;
   setBrowser(browser: BrowserType): Promise<void>;
+  setTheme(theme: Theme, from: Element | null): Promise<void>;
+  setMotion(motion: MotionLevel): void;
   openProfile(): Promise<void>;
   getExport(): Promise<void>;
   checkDownloads(): Promise<void>;
@@ -98,9 +105,10 @@ export const useStore = create<Store>((set, get) => {
     catch (error) { set({ error: messageOf(error) }); }
     finally { set({ busy: false }); }
   };
+  const applyMotion = (motion: MotionLevel) => { document.documentElement.dataset.motion = motion; set({ motion }); };
   const applyState = (state: AppState) => set({
     accounts: Object.fromEntries(state.accounts.map((account) => [account.username, account])),
-    lastImport: state.lastImport, browser: state.settings.browser, lastList: state.settings.lastList,
+    lastImport: state.lastImport, browser: state.settings.browser, theme: state.settings.theme ?? "system", lastList: state.settings.lastList,
     undoLabel: state.undoLabel, earlierWorkbook: state.earlierWorkbook
   });
   const applyChange = ({ account, undoLabel }: AccountChange) =>
@@ -117,6 +125,7 @@ export const useStore = create<Store>((set, get) => {
   };
   const moveTo = (username: string | null) => {
     if (username === get().current) return;
+    letGo();
     set({ current: username, confirming: null, showingFollowers: false });
     if (username && get().browser !== "embedded") void api.openProfile(username).catch((error) => set({ error: messageOf(error) }));
   };
@@ -128,10 +137,15 @@ export const useStore = create<Store>((set, get) => {
   };
 
   return {
-    ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
+    ready: false, busy: false, accounts: {}, browser: "embedded", theme: "system", motion: "medium", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
     current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
-    load: () => run(async () => { applyState(await api.getState()); set({ ready: true, update: await api.getUpdate() }); }),
+    load: () => run(async () => {
+      const state = await api.getState();
+      applyMotion(state.settings.motion ?? "medium");
+      applyState(state);
+      set({ ready: true, update: await api.getUpdate() });
+    }),
     show: (view) => set({ view }),
     dismissMessage: () => set({ error: undefined, notice: undefined }),
 
@@ -165,30 +179,43 @@ export const useStore = create<Store>((set, get) => {
         return;
       }
       await run(async () => {
+        const movesOn = queue !== "todo" || decision === "keep";
+        const picture = movesOn ? takePicture(account.username) : null;
         applyChange(await api.decide(account.username, decision, removeFollower));
         set({ confirming: null, unavailableInRow: 0 });
-        if (queue !== "todo" || decision === "keep") advance();
+        if (!picture) return;
+        (await picture)(decision === "keep" ? "K" : decision === "mute" ? "M" : removeFollower ? "F" : "R");
+        advance();
       });
     },
     async finish() {
       const { current } = get();
       if (!current || get().queue !== "todo") return;
-      await run(async () => { applyChange(await api.setDone(current, true)); advance(); });
+      await run(async () => {
+        const picture = takePicture(current);
+        applyChange(await api.setDone(current, true));
+        (await picture)("D");
+        advance();
+      });
     },
     setDone: (username, done) => run(async () => applyChange(await api.setDone(username, done))),
-    skip() {
+    async skip() {
       const { current, skipped, busy } = get();
       if (!current || busy) return;
-      set({ skipped: new Set(skipped).add(current), unavailableInRow: 0 });
+      set({ busy: true });
+      (await takePicture(current))("S");
+      set({ busy: false, skipped: new Set(skipped).add(current), unavailableInRow: 0 });
       advance();
     },
     setUnavailable: (unavailable) => run(async () => {
       const { current, trusted } = get();
       if (!current) return;
+      const picture = takePicture(current);
       applyChange(await api.setUnavailable(current, unavailable));
       const next = new Set(trusted);
       if (unavailable) next.delete(current); else next.add(current);
       set({ trusted: next, unavailableInRow: 0 });
+      (await picture)("X");
       advance();
     }),
     async profileUnavailable(username) {
@@ -214,8 +241,10 @@ export const useStore = create<Store>((set, get) => {
         set({ unavailableInRow: 0 });
       }
       await run(async () => {
+        const picture = takePicture(username);
         applyChange(await api.setUnavailable(username, true));
         set({ unavailableInRow: get().unavailableInRow + 1, notice: `@${username} is not available on Instagram, so it was moved to “Profile not available”.` });
+        (await picture)("X");
         advance();
       });
     },
@@ -227,10 +256,19 @@ export const useStore = create<Store>((set, get) => {
       const { username } = change.account;
       if (wasUnavailable(before[username]) && !wasUnavailable(change.account)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
       applyChange(change);
-      if (get().view === "review" && get().queueNames.includes(change.account.username)) moveTo(change.account.username);
+      if (get().view === "review" && get().queueNames.includes(username) && get().current !== username) { moveTo(username); bringBack(username); }
     }),
 
     setBrowser: (browser) => run(async () => { set({ browser: (await api.updateSettings({ browser })).browser }); }),
+    setTheme: (theme, from) => run(() => spreadFrom(from, async () => {
+      set({ theme: (await api.updateSettings({ theme })).theme ?? "system" });
+      // The new colours reach the page a moment after the setting is saved.
+      await new Promise((resolve) => { setTimeout(resolve, COLOURS_MS); });
+    })),
+    setMotion(motion) {
+      applyMotion(motion);
+      void api.updateSettings({ motion }).catch((error) => set({ error: messageOf(error) }));
+    },
     openProfile: () => run(async () => { const { current } = get(); if (current) await api.openProfile(current); }),
     openFollowers: () => run(async () => {
       const { current, browser } = get();

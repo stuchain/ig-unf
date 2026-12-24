@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { accountsToDo, filterAccounts, isUnavailable, openSuggestions, type DecisionFilter, type SortOrder } from "../../shared/lists";
 import { followersUrl, isDeletedAccount, profileUrl } from "../../shared/instagram";
 import type { Account } from "../../shared/types";
-import { animate } from "../motion";
+import { stopGenie } from "../genie";
+import { animate, inTurn, motionLevel, useLeaving } from "../motion";
 import { listTitle, useStore } from "../state/useStore";
-import { DecisionDot, KeepDot, UnfollowDot } from "./Dots";
+import { ActionIcon } from "./ActionIcon";
+import { DecisionDot, Dot } from "./Dots";
 import { InstagramPane } from "./InstagramPane";
 import { Messages } from "./Messages";
+import { Name, Rolling } from "./Name";
 import { Button, formatDate, inputClass, selectClass } from "./ui";
 
 export const decisionLabel = (account: Account) =>
@@ -18,7 +21,9 @@ const LIST_OPEN_KEY = "listOpen";
 export function ReviewView() {
   const { queue, current, accounts, browser, lastImport, showingFollowers, openProfile } = useStore();
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_OPEN_KEY) === "yes");
+  const list = useLeaving(listOpen || null);
   const account = current ? accounts[current] : undefined;
+  useEffect(() => stopGenie, []);
   const toggleList = () => { localStorage.setItem(LIST_OPEN_KEY, listOpen ? "no" : "yes"); setListOpen(!listOpen); };
   return <div className="flex min-h-0 flex-1 flex-col">
     <div className="space-y-3 px-6 pb-3 pt-2">
@@ -28,8 +33,8 @@ export function ReviewView() {
       </div>
       {account ? <><PeopleStrip /><Notes account={account} /></> : null}
     </div>
-    <div className="flex min-h-0 flex-1 border-t border-line">
-      {listOpen ? <QueueList key={queue} /> : null}
+    <div className="relative flex min-h-0 flex-1 border-t border-line">
+      {list.shown ? <QueueList key={queue} leaving={list.leaving} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         {account ? <>
           <div className="min-h-0 flex-1">
@@ -50,8 +55,10 @@ function useQueue() {
   const members = useMemo(() => queueNames.flatMap((name) => accounts[name] ?? []), [queueNames, accounts]);
   const open = useMemo(() => new Set(queue === "todo" ? accountsToDo(members) : members.filter((a) => !a.decision && !isUnavailable(a))), [queue, members]);
   const handled = members.length - open.size;
-  const progress = queue === "unavailable" ? `${members.filter(isUnavailable).length.toLocaleString()} accounts` : `${handled.toLocaleString()} of ${members.length.toLocaleString()} ${queue === "todo" ? "finished" : "handled"}`;
-  return { queue, members, open, progress };
+  const unavailable = members.filter(isUnavailable).length;
+  const count = (queue === "unavailable" ? unavailable : handled).toLocaleString();
+  const progress = queue === "unavailable" ? "accounts" : `of ${members.length.toLocaleString()} ${queue === "todo" ? "finished" : "handled"}`;
+  return { queue, members, open, count, progress };
 }
 
 function Person({ account }: { account: Account }) {
@@ -64,11 +71,11 @@ function Person({ account }: { account: Account }) {
     account.note ? `Note: ${account.note}` : ""
   ].filter(Boolean);
   // Keyed by name, so each next person comes in instead of the letters changing in place.
-  return <div key={account.username} className="rise min-w-0 flex-1">
-    <h1 className="flex flex-wrap items-center gap-x-3 break-all text-[clamp(28px,3.4vw,48px)] font-semibold leading-[1.1] tracking-tighter">{account.username}
+  return <div className="min-w-0 flex-1">
+    <h1 className="flex flex-wrap items-center gap-x-3 break-all text-[clamp(28px,3.4vw,48px)] font-semibold leading-[1.1] tracking-tighter"><Name username={account.username} />
       {account.closeFriend ? <Badge>Close friend</Badge> : null}{account.favorite ? <Badge>Favourite</Badge> : null}
     </h1>
-    <div className="mt-1 flex flex-wrap items-center gap-x-5 text-soft">
+    <div key={account.username} className="rise mt-1 flex flex-wrap items-center gap-x-5 text-soft" style={inTurn(2)}>
       <p>{facts.join(" ")}</p>
       {canBeDone ? <label className="flex items-center gap-2 text-sm font-medium text-ink">
         <input type="checkbox" className="h-4 w-4 accent-ink" checked={Boolean(account.done)} disabled={busy} onChange={(event) => void setDone(account.username, event.target.checked)} />
@@ -79,9 +86,9 @@ function Person({ account }: { account: Account }) {
 }
 
 function Progress({ listOpen, toggleList }: { listOpen: boolean; toggleList: () => void }) {
-  const { queue, progress } = useQueue();
+  const { queue, count, progress } = useQueue();
   return <div className="flex items-center gap-4 text-right text-sm">
-    <div><p className="font-semibold">{listTitle(queue)}</p><p className="tabular-nums text-soft">{progress}</p></div>
+    <div><p className="font-semibold">{listTitle(queue)}</p><p className="tabular-nums text-soft"><Rolling value={count} /> {progress}</p></div>
     <Button aria-expanded={listOpen} onClick={toggleList}>{listOpen ? "Hide list" : "Show list"}</Button>
   </div>;
 }
@@ -106,23 +113,41 @@ function PeopleStrip() {
     }
     before.current = { start, queueNames };
   }, [start, queueNames, shown.length]);
+  useLayoutEffect(() => {
+    // The next tick lands like a drop, and the ones around it feel it.
+    if (motionLevel() !== "lots") return;
+    [...strip.current?.children ?? []].forEach((tick, i) => {
+      const away = Math.abs(i - (position - start));
+      if (away && away < 9) animate(tick, [{ transform: "none", easing: "ease-out" }, { transform: `translateY(${-9 / away - 1}px)`, offset: 0.12 }, { transform: "none" }], away * 30);
+    });
+  }, [position, start]);
   return <div aria-hidden className="overflow-x-clip"><div ref={strip} className="flex gap-1">
     {shown.map((a) => <button key={a.username} type="button" tabIndex={-1} title={a.username} onClick={() => select(a.username)} className="group flex h-6 min-w-0 max-w-24 flex-1 items-center">
-      <span className={`block w-full rounded-full transition-[height,background-color] duration-200 ${a.username === current ? "h-4 bg-ink" : `h-1.5 group-hover:h-3 ${open.has(a) ? "bg-line" : "bg-ink"}`}`} />
+      <span className={`block w-full rounded-full tick ${a.username === current ? "h-4 bg-ink" : `h-1.5 group-hover:h-3 ${open.has(a) ? "bg-line" : "bg-ink"}`}`} />
     </button>)}
   </div></div>;
 }
 
-function QueueList() {
+function QueueList({ leaving }: { leaving: boolean }) {
   const { queue, current, sort, setSort, select } = useStore();
   const { members } = useQueue();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DecisionFilter>("all");
   const currentItem = useRef<HTMLButtonElement>(null);
   const visible = useMemo(() => filterAccounts(members, query, filter), [members, query, filter]);
-  useEffect(() => { currentItem.current?.scrollIntoView({ block: "nearest" }); }, [current]);
+  const marker = useRef<HTMLSpanElement>(null);
+  const markerWas = useRef(0);
+  useLayoutEffect(() => {
+    const item = currentItem.current?.parentElement;
+    if (!item) return;
+    item.scrollIntoView({ block: "nearest" });
+    // The mark slides over from the person before, unless that is far away.
+    const moved = markerWas.current - item.offsetTop;
+    if (markerWas.current && moved && Math.abs(moved) < 400) animate(marker.current, [{ transform: `translateY(${moved}px)` }, { transform: "none" }]);
+    markerWas.current = item.offsetTop;
+  }, [current]);
 
-  return <aside aria-label="People in this list" className="slide-in flex w-72 shrink-0 flex-col border-r border-line">
+  return <aside aria-label="People in this list" inert={leaving} className={`flex w-72 shrink-0 flex-col border-r border-line bg-paper ${leaving ? "slide-out absolute inset-y-0 left-0 z-10" : "slide-in"}`}>
     <div className="space-y-2 px-4 py-3">
       <input aria-label="Search accounts" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} className={`${inputClass} w-full`} />
       <div className="flex gap-2">
@@ -135,10 +160,11 @@ function QueueList() {
         </select>
       </div>
     </div>
-    <ul className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-      {visible.map((a) => <li key={a.username} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 36px" }}>
+    <ul className="relative min-h-0 flex-1 overflow-auto px-3 pb-3">
+      {visible.map((a, i) => <li key={a.username} className={i < 24 ? "rise relative" : "relative"} style={{ ...inTurn(i), ...(a.username === current ? {} : { contentVisibility: "auto", containIntrinsicSize: "auto 36px" }) }}>
+        {a.username === current ? <span ref={marker} aria-hidden className="absolute inset-0 rounded-full bg-ink" /> : null}
         <button type="button" ref={a.username === current ? currentItem : undefined} aria-current={a.username === current || undefined} onClick={() => select(a.username)}
-          className={`flex w-full items-center gap-2.5 rounded-full px-3 py-2 !outline-offset-[-4px] !outline-current text-left text-sm transition-colors ${a.username === current ? "bg-ink font-semibold text-white" : "hover:bg-fog"}`}>
+          className={`relative flex w-full items-center gap-2.5 rounded-full px-3 py-2 !outline-offset-[-4px] !outline-current text-left text-sm transition-colors ${a.username === current ? "font-semibold text-paper" : "hover:bg-fog"}`}>
           <span className="flex w-3 shrink-0 justify-center"><DecisionDot account={a} /></span>
           <span title={a.username} className="min-w-0 flex-1 truncate">{a.username}</span>
           <span className="shrink-0 text-xs opacity-70">{queue !== "unavailable" && isUnavailable(a) ? "Not available" : `${decisionLabel(a)}${a.done ? " ✓" : ""}`}</span>
@@ -160,15 +186,15 @@ function DecisionBar({ account }: { account: Account }) {
   const small = "px-3.5 py-3 aria-pressed:bg-fog aria-pressed:underline";
   return <div className="relative flex justify-center bg-fog px-4 py-3">
     <Messages className="bottom-full pb-3" />
-    <div role="group" aria-label="Decide" className="flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-white p-2 shadow-lg shadow-black/10">
+    <div role="group" aria-label="Decide" className="flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-paper p-2 shadow-lg shadow-black/10">
       {queue === "unavailable" ? (account.unavailableSince ? <Button look="primary" className={big} disabled={busy} onClick={() => void setUnavailable(false)}><Check size={16} />It opens again</Button> : null) : queue === "todo" ? <>
         <Button shortcut="D" look="primary" className={big} disabled={busy || account.done} onClick={() => void finish()}><Check size={16} />Done</Button>
-        <Button shortcut="K" className={big} disabled={busy} onClick={() => void decide("keep")}><KeepDot />Keep instead</Button>
+        <Button shortcut="K" className={big} disabled={busy} onClick={() => void decide("keep")}><ActionIcon icon="keep" />Keep instead</Button>
       </> : <>
-        <Button shortcut="K" className={big} disabled={busy} aria-pressed={account.decision === "keep"} onClick={() => void decide("keep")}><KeepDot />Keep</Button>
-        <Button shortcut="R" look="primary" className={big} disabled={busy} aria-pressed={account.decision === "remove" && !account.removeFollower} onClick={() => void decide("remove")}><UnfollowDot />{removeLabel}</Button>
+        <Button shortcut="K" className={big} disabled={busy} aria-pressed={account.decision === "keep"} onClick={() => void decide("keep")}><ActionIcon icon="keep" />Keep</Button>
+        <Button shortcut="R" look="primary" className={big} disabled={busy} aria-pressed={account.decision === "remove" && !account.removeFollower} onClick={() => void decide("remove")}><ActionIcon icon="unfollow" />{removeLabel}</Button>
         {canRemoveFollowers ? <Button shortcut="F" look="quiet" className={small} disabled={busy || !account.follower} aria-pressed={Boolean(account.removeFollower)} title={account.follower ? "Also remove them from your followers" : "They don't follow you"} onClick={() => void decide("remove", true)}>{removeLabel} + remove follower</Button> : null}
-        {account.pending ? null : <Button shortcut="M" look="quiet" className={small} disabled={busy} aria-pressed={account.decision === "mute"} onClick={() => void decide("mute")}>Mute</Button>}
+        {account.pending ? null : <Button shortcut="M" look="quiet" className={small} disabled={busy} aria-pressed={account.decision === "mute"} onClick={() => void decide("mute")}><ActionIcon icon="mute" />Mute</Button>}
       </>}
       <Button shortcut="S" look="quiet" className={small} disabled={busy} onClick={skip}>Skip</Button>
       {queue === "unavailable" ? null : <Button shortcut="X" look="quiet" className={small} disabled={busy} title="Instagram says this page isn't available" onClick={() => void setUnavailable(true)}>Not available</Button>}
@@ -183,7 +209,7 @@ function Notes({ account }: { account: Account }) {
   const suggestion = openSuggestions(useStore((s) => s.suggestions), { [account.username]: account }).find((s) => s.username === account.username);
   return <>
     {queue === "todo" ? <Steps account={account} /> : null}
-    {suggestion && queue !== "todo" ? <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-fog py-2 pl-5 pr-2 text-sm">
+    {suggestion && queue !== "todo" ? <div className="rise flex flex-wrap items-center gap-3 rounded-3xl bg-fog py-2 pl-5 pr-2 text-sm">
       <p className="min-w-0 flex-1"><b>Claude suggests: {decisionLabel({ ...account, decision: suggestion.decision })}.</b> {suggestion.reason}</p>
       <Button shortcut="A" look="primary" disabled={busy} onClick={() => void acceptSuggestion()}><Check size={16} />Approve</Button>
     </div> : null}
@@ -217,14 +243,30 @@ function Badge({ children }: { children: string }) {
   return <span className="rounded-full border-2 border-ink px-3 py-1 text-sm font-semibold leading-none tracking-normal">{children}</span>;
 }
 
+/** Where each little dot of the celebration flies to. */
+const BURST = Array.from({ length: 16 }, (_, i) => {
+  const angle = (i / 16) * Math.PI * 2 + 0.2;
+  const far = 90 + ((i * 53) % 70);
+  return { "--x": `${Math.round(Math.cos(angle) * far * 1.7)}px`, "--y": `${Math.round(Math.sin(angle) * far)}px`, ...inTurn(i % 4) } as CSSProperties;
+});
+
+/** The two dots jump for joy. With a lot of animation they throw smaller ones around. */
+function Celebration() {
+  return <div aria-hidden className="relative mx-auto h-12 w-24">
+    {BURST.map((style, i) => <span key={i} style={style} className={`burst absolute left-1/2 top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full ${i % 2 ? "border-2 border-ink" : "bg-ink"}`} />)}
+    <svg viewBox="0 0 41 20" fill="none" className="h-12 overflow-visible"><g className="jump"><Dot x={10} kind="full" /></g><g className="jump" style={inTurn(4)}><Dot x={31} kind="ring" /></g></svg>
+  </div>;
+}
+
 function Finished() {
   const { queue, accounts, openQueue, show } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
   return <div className="relative grid flex-1 place-items-center p-8 text-center">
     <Messages className="bottom-6" />
-    <div className="rise space-y-7">
-      <h2 className="mx-auto max-w-2xl text-5xl font-semibold leading-none tracking-tighter">{queue === "todo" ? "Nothing left to do on Instagram" : queue === "unavailable" ? "No unavailable profiles left" : "Everyone in this list is handled"}</h2>
-      <div className="flex justify-center gap-2">
+    <div className="space-y-7">
+      <Celebration />
+      <h2 style={inTurn(2)} className="rise mx-auto max-w-2xl text-5xl font-semibold leading-none tracking-tighter">{queue === "todo" ? "Nothing left to do on Instagram" : queue === "unavailable" ? "No unavailable profiles left" : "Everyone in this list is handled"}</h2>
+      <div style={inTurn(4)} className="rise flex justify-center gap-2">
         {queue !== "todo" && todo ? <Button look="primary" onClick={() => openQueue("todo")}>Go through the {todo} to do on Instagram</Button> : null}
         <Button onClick={() => show("lists")}>Back to lists</Button>
       </div>

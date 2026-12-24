@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const STYLES = {
-  primary: "bg-ink text-white hover:bg-black/80",
+  primary: "bg-ink text-paper hover:bg-ink/80",
   secondary: "bg-fog hover:bg-line",
   quiet: "hover:bg-fog"
 };
@@ -10,7 +10,7 @@ const STYLES = {
 export function Button({ look = "secondary", shortcut, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES; shortcut?: string }) {
   // Saving takes a few milliseconds, so the disabled look waits a little. Otherwise every decision would flicker.
   return <button type="button" {...props} data-shortcut={shortcut}
-    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-[background-color,opacity,transform] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 disabled:delay-200 ${STYLES[look]} ${className}`}>
+    className={`button inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold disabled:pointer-events-none disabled:opacity-40 disabled:delay-200 ${STYLES[look]} ${className}`}>
     {children}{shortcut ? <kbd aria-hidden className="font-sans text-xs font-medium opacity-70">{shortcut}</kbd> : null}
   </button>;
 }
@@ -33,13 +33,13 @@ export function Dialog({ title, leaving, onClose, children }: { title: string; l
   }, []);
   return <dialog ref={dialog} aria-label={title} onCancel={(event) => event.preventDefault()}
     onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
-    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 rounded-3xl bg-white p-8 text-ink shadow-2xl ${leaving ? "sink" : "rise"}`}>
+    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 floating rounded-3xl bg-paper p-8 text-ink shadow-2xl ${leaving ? "sink" : "pop"}`}>
     <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
     {children}
   </dialog>;
 }
 
-export const selectClass = "select rounded-full bg-fog py-2 pl-4 pr-8 text-sm font-medium transition-colors hover:bg-line disabled:opacity-40 disabled:delay-200";
+export const selectClass = "select rounded-full bg-fog py-2 pl-4 pr-8 text-sm font-medium hover:bg-line disabled:opacity-40 disabled:delay-200";
 export const inputClass = "rounded-full bg-fog px-4 py-2 text-sm font-medium placeholder:text-soft";
 export const formatDate = (iso?: string) =>
   (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");

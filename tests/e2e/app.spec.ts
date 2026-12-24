@@ -19,6 +19,7 @@ const PACKAGED_APP = process.env.IG_UNF_APP;
 async function open(): Promise<void> {
   app = await _electron.launch({
     cwd: os.tmpdir(),
+    colorScheme: null, // otherwise Playwright pretends that the computer is always set to light
     executablePath: PACKAGED_APP,
     args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
     env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
@@ -87,6 +88,7 @@ test("from a downloaded export to finished unfollows", async () => {
 
   // A close friend needs a second press, and undo brings the account back.
   const paneBox = () => page.locator("webview").boundingBox();
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
   const before = await paneBox();
   await page.getByRole("button", { name: /^Unfollow/ }).click();
   await expect(page.getByRole("alert")).toContainText("close friend");
@@ -288,4 +290,150 @@ test("shows a new version with its notes, and Later leaves it waiting", async ()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await dialog.getByRole("button", { name: "Later" }).click();
   await expect(page.getByRole("button", { name: "Version 2.0.0 is ready" })).toBeVisible();
+});
+
+test("uses the dark or light colours you choose, also after a restart", async () => {
+  await open();
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.getByLabel("Appearance").selectOption("dark");
+  await expect.poll(ground).toBe("rgb(17, 17, 18)");
+  await app.close();
+  await open();
+  await expect.poll(ground).toBe("rgb(17, 17, 18)");
+  await page.getByLabel("Appearance").selectOption("light");
+  await expect.poll(ground).toBe("rgb(255, 255, 255)");
+});
+
+test("never shows a page from before under the next name", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `person${i + 10}`);
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: names, followers: [] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await app.evaluate(({ session }) => {
+    const { protocol } = session.fromPartition("persist:ig-unf");
+    protocol.unhandle("https");
+    let asked = 0;
+    protocol.handle("https", async () => {
+      await new Promise((resolve) => { setTimeout(resolve, [30, 120, 60, 200][asked++ % 4]); });
+      // The start of the page comes first and the rest later, like on a real connection. In between it is not ready.
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(page) {
+          page.enqueue(encoder.encode(`<title>Instagram</title>${" ".repeat(2000)}`));
+          await new Promise((resolve) => { setTimeout(resolve, 150); });
+          page.enqueue(encoder.encode("<p>The rest</p>"));
+          page.close();
+        }
+      });
+      return new Response(body, { headers: { "content-type": "text/html" } });
+    });
+  });
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(page.locator("webview.settle")).toBeVisible();
+  // Looks at every frame: a page that is shown has to belong to the name above it.
+  await page.evaluate(() => {
+    const seen = window as unknown as { wrong: string[] };
+    seen.wrong = [];
+    const look = () => {
+      const pane = document.querySelector<HTMLElement & { getURL(): string }>("webview.settle");
+      const name = document.querySelector("h1")?.textContent;
+      if (pane && !pane.getURL().endsWith(`/${name}/`)) seen.wrong.push(`${name}: ${pane.getURL()}`);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (const [i, key] of ["k", "r", "k", "Control+z", "k", "m", "Control+z", "Control+z", "s", "k", "r", "k", "Control+z", "m"].entries()) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout([40, 140, 90, 250, 20][i % 5]);
+  }
+  // Undo while the next page has started to come in, but is not ready.
+  for (const wait of [60, 120, 180, 240]) {
+    await expect(page.locator("webview.settle")).toBeVisible();
+    await page.keyboard.press("k");
+    await page.waitForTimeout(wait);
+    await page.keyboard.press("Control+z");
+  }
+  await expect(page.locator("webview.settle")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
+  expect(await page.evaluate(() => (window as unknown as { wrong: string[] }).wrong)).toEqual([]);
+});
+
+test("moves as much as you choose, also after a restart", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: ["ann", "bob", "cat", "dan"], followers: ["dan"] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  // Counts the pictures of profiles that fly into a button.
+  const watch = () => page.evaluate(() => {
+    const seen = window as unknown as { flights?: number };
+    const watching = seen.flights !== undefined;
+    seen.flights = 0;
+    if (watching) return;
+    new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLCanvasElement) seen.flights!++; }).observe(document.body, { childList: true });
+  });
+  const flights = () => page.evaluate(() => (window as unknown as { flights: number }).flights);
+  const canDraw = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl")));
+  const slider = () => page.getByRole("slider", { name: "Animations" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(slider()).toHaveAttribute("aria-valuetext", "Medium");
+  await slider().press("ArrowRight");
+  await expect(slider()).toHaveAttribute("aria-valuetext", "A lot");
+  await watch();
+
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(heading("ann")).toBeVisible();
+  const loaded = () => expect(page.locator("webview.settle")).toBeVisible();
+  await loaded();
+  // For a moment after a page comes in there is nothing to take a picture of.
+  // A computer without graphics, or one too slow to take the picture in time, simply shows the next person.
+  const pictureMs = () => page.evaluate(async () => {
+    const { igUnf } = window as unknown as { igUnf: { call(method: string, args: unknown[]): Promise<{ value?: Uint8Array | null }> } };
+    const start = performance.now();
+    const { value } = await igUnf.call("takePicture", []);
+    return value ? performance.now() - start : null;
+  });
+  if (canDraw) await expect.poll(pictureMs).not.toBeNull();
+  const quickly = canDraw && (await pictureMs() ?? Infinity) < 100;
+  await page.keyboard.press("r");
+  await expect(heading("bob")).toBeVisible();
+  if (quickly) await expect.poll(flights).toBe(1);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await loaded();
+  await page.keyboard.press("Control+z");
+  await expect(heading("ann")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("webview")).toHaveCSS("clip-path", "none");
+  // Nothing gets lost when you decide faster than it moves, and then the profiles only fade.
+  await loaded();
+  await watch();
+  const start = Date.now();
+  for (const name of ["bob", "cat"]) { await page.keyboard.press("k"); await expect(heading(name)).toBeVisible(); }
+  await loaded();
+  await page.keyboard.press("m");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  // Only the first of the three can have been slow enough to fly.
+  if (Date.now() - start < 1900) expect(await flights()).toBeLessThanOrEqual(1);
+  await expect(page.locator("canvas")).toHaveCount(0);
+
+  // Undo brings the last person back too, although the buttons were gone.
+  await page.keyboard.press("Control+z");
+  await expect(heading("cat")).toBeVisible();
+  await loaded();
+  await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("webview")).toHaveCSS("clip-path", "none");
+  await expect(page.locator("webview")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("m");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await slider().press("Home");
+  await app.close();
+  await open();
+  await expect(slider()).toHaveAttribute("aria-valuetext", "Little");
+  await watch();
+  await page.getByRole("button", { name: "Review: Everyone you follow" }).click();
+  await expect(heading("dan")).toBeVisible();
+  await loaded();
+  await page.keyboard.press("k");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  expect(await flights()).toBe(0);
 });
