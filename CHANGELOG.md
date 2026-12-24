@@ -5,7 +5,7 @@ The section of a version is shown in the app when that version is ready to insta
 ## 0.8.0
 
 - Dark mode. The app follows your computer. To choose Light or Dark yourself, use **Appearance** at the bottom of the Lists screen.
-- When you decide, the profile is poured into the button you pressed. Undo pours it back out.
+- When you decide, the profile slips into the button you pressed. Undo brings it back out.
 - Keep turns into a heart for a moment, Unfollow into a trash can that shuts, and Mute into a sound that goes quiet.
 - Buttons, lists, messages, numbers and windows all have small animations of their own.
 - **Animations**, next to Appearance, sets how much moves: Little, Medium or A lot. If your computer is set to reduce motion, the app stays on Little.

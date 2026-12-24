@@ -3,7 +3,7 @@ import { playIcon } from "./components/ActionIcon";
 import { animate, motionLevel } from "./motion";
 
 /**
- * The profile is poured into the button you pressed, and comes back out of it on Undo.
+ * The profile slips into the button you pressed and fades on the way, and comes back out of it on Undo.
  * It is a picture of the Instagram page, bent on the graphics card. The page itself is not touched.
  */
 
@@ -13,17 +13,18 @@ const HOLD_MS = 2500;
 const FADE_MS = 180;
 /** On the way back the button is done long before the profile is. */
 const LETS_GO_MS = 300;
-const LOOKS = { medium: { ms: 460, ripple: 2.5 }, lots: { ms: 680, ripple: 9 } };
+const FLIGHT_MS = { medium: 360, lots: 480 };
+/** The icon answers just after the profile has faded into it. */
+const ICON_AFTER_MS = 120;
 const COLUMNS = 24;
 const ROWS = 160;
-/** How far each layer of the shadow reaches, in pixels. */
-const SHADOW = [2, 4, 7, 11, 16, 22, 29];
+/** How far each layer of the shadow reaches, in pixels. Only enough to tell white from white. */
+const SHADOW = [1, 3, 6, 10];
 
 interface Flight {
   texture: WebGLTexture;
   from: DOMRect;
   to: { x: number; y: number };
-  ripple: number;
   clock: Animation;
   button: Element;
   /** Out of the button instead of into it. */
@@ -40,7 +41,7 @@ let last: { username: string; picture: ImageBitmap; from: DOMRect; shortcut: str
 let flights: Flight[] = [];
 let stage: ReturnType<typeof createStage> | undefined;
 
-/** Takes a picture of the profile before it is replaced. The result pours it into the button with that shortcut. */
+/** Takes a picture of the profile before it is replaced. The result sends it into the button with that shortcut. */
 export async function takePicture(username: string): Promise<(shortcut: string) => void> {
   const { element, ready } = pane;
   const onlyIcon = (shortcut: string) => playIcon(findButton(shortcut));
@@ -89,25 +90,25 @@ function fly(back: boolean): boolean {
   if (!button) return false;
   if (stage === undefined) stage = createStage();
   if (!stage) return false;
-  // Into the icon, where the button has one, and into the open top of the trash can.
+  // Down to the edge above the icon, where the button has one. It never covers the buttons themselves.
   const target = (button.querySelector("svg") ?? button).getBoundingClientRect();
-  const { ms, ripple } = LOOKS[level];
+  const ms = FLIGHT_MS[level];
   document.body.append(stage.canvas);
   if (!flights.length) requestAnimationFrame(draw);
   flights.push({
-    texture: stage.upload(last.picture), from: last.from, to: { x: target.x + target.width / 2, y: target.y + target.height * (button.querySelector('[data-action-icon="unfollow"]') ? 0.38 : 0.5) },
-    ripple, clock: stage.canvas.animate([], { duration: ms, fill: "forwards" }), button, back
+    texture: stage.upload(last.picture), from: last.from, to: { x: target.x + target.width / 2, y: last.from.bottom },
+    clock: stage.canvas.animate([], { duration: ms, fill: "forwards" }), button, back
   });
-  playIcon(button, back ? LETS_GO_MS : ms);
+  playIcon(button, back ? LETS_GO_MS : ms + ICON_AFTER_MS);
   if (back) { gulp(button); coverPane(true); }
   return true;
 }
 
 /** The button swallows, or lets go. */
 function gulp(button: Element): void {
-  animate(button, [{ transform: "scale(1)", easing: "ease-out" }, { transform: "scale(1.08, 1.14)", offset: 0.14 }, { transform: "scale(1)" }]);
+  animate(button, [{ transform: "scale(1)", easing: "ease-out" }, { transform: "scale(1.03)", offset: 0.14 }, { transform: "scale(1)" }]);
   // The icons that play along have their own answer.
-  animate(button.querySelector("svg:not([data-action-icon])"), [{ transform: "scale(1)", easing: "ease-out" }, { transform: "scale(1.5)", offset: 0.14 }, { transform: "scale(1)" }]);
+  animate(button.querySelector("svg:not([data-action-icon])"), [{ transform: "scale(1)", easing: "ease-out" }, { transform: "scale(1.2)", offset: 0.14 }, { transform: "scale(1)" }]);
 }
 
 function draw(now: number): void {
@@ -125,9 +126,13 @@ function draw(now: number): void {
         if (back) coverPane(false);
       }
     }
-    const alpha = flight.fading === undefined ? 1 : 1 - (now - flight.fading) / FADE_MS;
-    if ((passed === 1 && !back) || alpha <= 0) { free(texture); return false; }
-    bend(flight, back ? 1 - passed : passed, Math.min(1, alpha));
+    const progress = back ? 1 - passed : passed;
+    // Mostly gone before the funnel gets narrow. Coming back it is there sooner, because nothing is behind it.
+    const [solid, gone] = back ? [0.55, 1] : [0.3, 0.9];
+    const faded = Math.min(1, Math.max(0, (progress - solid) / (gone - solid)));
+    const alpha = (1 - faded * faded * (3 - 2 * faded)) * (flight.fading === undefined ? 1 : 1 - (now - flight.fading) / FADE_MS);
+    if (passed === 1 && (!back || alpha <= 0)) { free(texture); return false; }
+    bend(flight, progress, Math.min(1, Math.max(0, alpha)));
     return true;
   });
   if (flights.length) requestAnimationFrame(draw); else canvas.remove();
@@ -135,21 +140,20 @@ function draw(now: number): void {
 
 const VERTEX = `
 attribute vec2 at;
-uniform vec4 from; uniform vec2 to; uniform vec2 view; uniform float p; uniform float ripple; uniform float reach;
-varying vec3 row; varying float down; varying float narrow;
+uniform vec4 from; uniform vec2 to; uniform vec2 view; uniform float p; uniform float reach;
+varying vec3 row; varying float down;
 void main() {
-  float squeeze = clamp(p / 0.5, 0.0, 1.0);
+  float squeeze = clamp(p / 0.8, 0.0, 1.0);
   squeeze = squeeze * squeeze * (3.0 - 2.0 * squeeze);
   float slide = pow(clamp((p - 0.16) / 0.84, 0.0, 1.0), 1.8);
   float way = to.y - from.y;
   // First the bottom reaches for the button, then the whole page follows it down the funnel.
   float y = min(at.y * mix(from.w, way, squeeze) + slide * way * 1.02, way);
   float u = clamp(y / way, 0.0, 1.0);
-  narrow = pow(u * u * (3.0 - 2.0 * u), 1.1) * squeeze;
-  float wave = sin(y / 85.0 - p * 15.0) * ripple * squeeze * (1.0 - u) * (1.0 - slide);
+  float narrow = pow(u * u * (3.0 - 2.0 * u), 1.1) * squeeze;
   float far = reach * (1.0 - 0.75 * narrow);
-  float left = mix(from.x, to.x - 3.5, narrow) + wave - far;
-  float right = mix(from.x + from.z, to.x + 3.5, narrow) + wave * 0.6 + far;
+  float left = mix(from.x, to.x - 9.0, narrow) - far;
+  float right = mix(from.x + from.z, to.x + 9.0, narrow) + far;
   float x = mix(left, right, at.x);
   row = vec3(x, left, right);
   down = at.y;
@@ -157,18 +161,13 @@ void main() {
 }`;
 const FRAGMENT = `
 precision highp float; // the same as in the first program, or they do not fit together
-uniform sampler2D page; uniform float alpha; uniform float shadow; uniform float p;
-varying vec3 row; varying float down; varying float narrow;
+uniform sampler2D page; uniform float alpha; uniform float shadow;
+varying vec3 row; varying float down;
 void main() {
   if (shadow > 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, shadow * alpha); return; }
   // Measured along the row for every pixel, so straight lines in the picture bend smoothly.
   vec2 spot = vec2((row.x - row.y) / (row.z - row.y), down);
-  // Rounder where it is narrow: darker along the edges, with a soft light to the left of the middle.
-  float across = spot.x * 2.0 - 1.0;
-  float bent = min(1.0, p * 5.0) * (0.25 + 0.75 * narrow);
-  vec3 color = texture2D(page, spot).rgb * (1.0 - 0.34 * bent * pow(abs(across), 3.0));
-  color += 0.16 * bent * (1.0 - smoothstep(0.0, 0.35, abs(across + 0.4)));
-  gl_FragColor = vec4(min(color, 1.0) * alpha, alpha);
+  gl_FragColor = vec4(texture2D(page, spot).rgb * alpha, alpha);
 }`;
 
 /** One canvas over the whole window, so the profile can leave its own place. Null where the computer can't draw it: then the next person simply appears. */
@@ -207,7 +206,7 @@ function createStage() {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [from, to, view, p, ripple, reach, alpha, shadow] = ["from", "to", "view", "p", "ripple", "reach", "alpha", "shadow"].map(uniform);
+  const [from, to, view, p, reach, alpha, shadow] = ["from", "to", "view", "p", "reach", "alpha", "shadow"].map(uniform);
 
   return {
     canvas,
@@ -234,14 +233,13 @@ function createStage() {
       gl.uniform2f(to, flight.to.x, flight.to.y);
       gl.uniform2f(view, window.innerWidth, window.innerHeight);
       gl.uniform1f(p, progress);
-      gl.uniform1f(ripple, flight.ripple);
       gl.uniform1f(alpha, opacity);
       const layer = (size: number, dark: number) => {
         gl.uniform1f(reach, size);
         gl.uniform1f(shadow, dark);
         gl.drawArrays(gl.TRIANGLES, 0, corners.length / 2);
       };
-      for (const size of SHADOW) layer(size, 0.028 * Math.min(1, progress * 6) || 0.0001);
+      for (const size of SHADOW) layer(size, 0.014 * Math.min(1, progress * 6) || 0.0001);
       layer(0, 0);
     }
   };
