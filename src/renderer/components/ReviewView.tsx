@@ -138,7 +138,7 @@ function QueueList() {
     <ul className="min-h-0 flex-1 overflow-auto px-3 pb-3">
       {visible.map((a) => <li key={a.username} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 36px" }}>
         <button type="button" ref={a.username === current ? currentItem : undefined} aria-current={a.username === current || undefined} onClick={() => select(a.username)}
-          className={`flex w-full items-center gap-2.5 rounded-full px-3 py-2 !outline-offset-[-4px] !outline-current text-left text-sm transition-colors ${a.username === current ? "bg-ink font-semibold text-white" : "hover:bg-fog"}`}>
+          className={`flex w-full items-center gap-2.5 rounded-full px-3 py-2 !outline-offset-[-4px] !outline-current text-left text-sm transition-colors ${a.username === current ? "bg-ink font-semibold text-paper" : "hover:bg-fog"}`}>
           <span className="flex w-3 shrink-0 justify-center"><DecisionDot account={a} /></span>
           <span title={a.username} className="min-w-0 flex-1 truncate">{a.username}</span>
           <span className="shrink-0 text-xs opacity-70">{queue !== "unavailable" && isUnavailable(a) ? "Not available" : `${decisionLabel(a)}${a.done ? " ✓" : ""}`}</span>
@@ -160,7 +160,7 @@ function DecisionBar({ account }: { account: Account }) {
   const small = "px-3.5 py-3 aria-pressed:bg-fog aria-pressed:underline";
   return <div className="relative flex justify-center bg-fog px-4 py-3">
     <Messages className="bottom-full pb-3" />
-    <div role="group" aria-label="Decide" className="flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-white p-2 shadow-lg shadow-black/10">
+    <div role="group" aria-label="Decide" className="flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-paper p-2 shadow-lg shadow-black/10">
       {queue === "unavailable" ? (account.unavailableSince ? <Button look="primary" className={big} disabled={busy} onClick={() => void setUnavailable(false)}><Check size={16} />It opens again</Button> : null) : queue === "todo" ? <>
         <Button shortcut="D" look="primary" className={big} disabled={busy || account.done} onClick={() => void finish()}><Check size={16} />Done</Button>
         <Button shortcut="K" className={big} disabled={busy} onClick={() => void decide("keep")}><KeepDot />Keep instead</Button>

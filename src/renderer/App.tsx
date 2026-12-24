@@ -51,7 +51,7 @@ export function App() {
     </main> : <Messages className="bottom-6" />}
     <ExportPreviewDialog />
     <WorkbookPreviewDialog />
-    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 appear grid place-items-center bg-white/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
+    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 appear grid place-items-center bg-paper/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
   </div>;
 }
 

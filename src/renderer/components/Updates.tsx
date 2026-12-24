@@ -53,7 +53,7 @@ export function AboutVersion() {
     : problem === "download" ? `Version ${version} could not be downloaded. The app tries again later.`
     : problem === "install" ? `Version ${version} did not install.`
     : "New versions are found and downloaded by themselves.";
-  return <section className="flex flex-wrap items-center gap-3 text-sm text-soft">
+  return <section className="flex flex-wrap items-center gap-3">
     <p>ig-unf {currentVersion}. {text}</p>
     {status === "off" ? null : <Button disabled={status === "checking" || status === "downloading"} onClick={() => void checkForUpdate()}>Check for updates</Button>}
   </section>;

@@ -18,8 +18,9 @@ export function InstagramPane({ url }: { url: string }) {
     element.addEventListener("did-fail-load", onFail);
     return () => { element.removeEventListener("dom-ready", onReady); element.removeEventListener("did-fail-load", onFail); };
   }, [url]);
+  // Web pages count on a white ground, also in the dark. Until the first one is there, nothing white is shown.
   // The previous person fades while the next one loads, so their profile is never mistaken for the new one.
-  return <div className="h-full w-full bg-white">
-    <webview ref={pane} src={url} partition="persist:ig-unf" {...allowPopups} className={`h-full w-full bg-white transition-opacity ${loadedUrl === url ? "" : "opacity-20"}`} />
+  return <div className="h-full w-full bg-paper">
+    <webview ref={pane} src={url} partition="persist:ig-unf" {...allowPopups} className={`h-full w-full bg-white transition-opacity ${loadedUrl === url ? "" : loadedUrl ? "opacity-20" : "opacity-0"}`} />
   </div>;
 }

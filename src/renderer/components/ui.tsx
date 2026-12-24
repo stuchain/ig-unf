@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const STYLES = {
-  primary: "bg-ink text-white hover:bg-black/80",
+  primary: "bg-ink text-paper hover:bg-ink/80",
   secondary: "bg-fog hover:bg-line",
   quiet: "hover:bg-fog"
 };
@@ -33,7 +33,7 @@ export function Dialog({ title, leaving, onClose, children }: { title: string; l
   }, []);
   return <dialog ref={dialog} aria-label={title} onCancel={(event) => event.preventDefault()}
     onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
-    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 rounded-3xl bg-white p-8 text-ink shadow-2xl ${leaving ? "sink" : "rise"}`}>
+    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 floating rounded-3xl bg-paper p-8 text-ink shadow-2xl ${leaving ? "sink" : "rise"}`}>
     <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
     {children}
   </dialog>;

@@ -25,8 +25,8 @@ export function Messages({ className }: { className: string }) {
 function Message({ text, urgent = false, onDismiss }: { text?: string; urgent?: boolean; onDismiss?: () => void }) {
   const { shown, leaving } = useLeaving(text);
   if (!shown) return null;
-  return <div role={urgent ? "alert" : "status"} className={`pointer-events-auto flex max-w-2xl items-center gap-3 rounded-3xl py-2.5 pl-5 text-sm font-medium shadow-lg shadow-black/15 ${onDismiss ? "pr-2.5" : "pr-5"} ${urgent ? "bg-ink text-white" : "bg-white"} ${leaving ? "sink" : "rise"}`}>
+  return <div role={urgent ? "alert" : "status"} className={`pointer-events-auto flex max-w-2xl items-center gap-3 rounded-3xl py-2.5 pl-5 text-sm font-medium shadow-lg shadow-black/15 ${onDismiss ? "pr-2.5" : "pr-5"} ${urgent ? "bg-ink text-paper" : "floating bg-paper"} ${leaving ? "sink" : "rise"}`}>
     <span className="min-w-0 [overflow-wrap:anywhere]">{shown}</span>
-    {onDismiss ? <button type="button" aria-label="Dismiss" onClick={onDismiss} className={`shrink-0 rounded-full p-1.5 transition-colors ${urgent ? "outline-white hover:bg-white/20" : "hover:bg-fog"}`}><X size={16} /></button> : null}
+    {onDismiss ? <button type="button" aria-label="Dismiss" onClick={onDismiss} className={`shrink-0 rounded-full p-1.5 transition-colors ${urgent ? "outline-paper hover:bg-paper/20" : "hover:bg-fog"}`}><X size={16} /></button> : null}
   </div>;
 }

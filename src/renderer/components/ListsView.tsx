@@ -1,8 +1,9 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
 import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
+import type { Theme } from "../../shared/types";
 import { useStore } from "../state/useStore";
 import { ListDots } from "./Dots";
-import { Button, formatDate } from "./ui";
+import { Button, formatDate, selectClass } from "./ui";
 import { AboutVersion } from "./Updates";
 
 export function ListsView() {
@@ -16,9 +17,18 @@ export function ListsView() {
         <ExcelActions />
         <ClaudeConnection />
       </div>
-      <AboutVersion />
+      <footer className="flex flex-wrap items-center justify-between gap-x-12 gap-y-4 text-sm text-soft"><AboutVersion /><Appearance /></footer>
     </div>
   </div>;
+}
+
+function Appearance() {
+  const { theme, busy, setTheme } = useStore();
+  return <label className="flex items-center gap-2">Appearance
+    <select value={theme} disabled={busy} onChange={(event) => void setTheme(event.target.value as Theme)} className={`${selectClass} text-ink`}>
+      <option value="system">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select>
+  </label>;
 }
 
 function DownloadOfferBanner() {

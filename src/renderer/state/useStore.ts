@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, UpdateState, WorkbookPreview } from "../../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
@@ -19,6 +19,7 @@ interface Store {
   accounts: Record<string, Account>;
   lastImport?: ImportRecord;
   browser: BrowserType;
+  theme: Theme;
   lastList?: string;
   undoLabel?: string;
   earlierWorkbook?: string;
@@ -63,6 +64,7 @@ interface Store {
   profileUnavailable(username: string): Promise<void>;
   undo(): Promise<void>;
   setBrowser(browser: BrowserType): Promise<void>;
+  setTheme(theme: Theme): Promise<void>;
   openProfile(): Promise<void>;
   getExport(): Promise<void>;
   checkDownloads(): Promise<void>;
@@ -100,7 +102,7 @@ export const useStore = create<Store>((set, get) => {
   };
   const applyState = (state: AppState) => set({
     accounts: Object.fromEntries(state.accounts.map((account) => [account.username, account])),
-    lastImport: state.lastImport, browser: state.settings.browser, lastList: state.settings.lastList,
+    lastImport: state.lastImport, browser: state.settings.browser, theme: state.settings.theme ?? "system", lastList: state.settings.lastList,
     undoLabel: state.undoLabel, earlierWorkbook: state.earlierWorkbook
   });
   const applyChange = ({ account, undoLabel }: AccountChange) =>
@@ -128,7 +130,7 @@ export const useStore = create<Store>((set, get) => {
   };
 
   return {
-    ready: false, busy: false, accounts: {}, browser: "embedded", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
+    ready: false, busy: false, accounts: {}, browser: "embedded", theme: "system", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
     current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => { applyState(await api.getState()); set({ ready: true, update: await api.getUpdate() }); }),
@@ -231,6 +233,7 @@ export const useStore = create<Store>((set, get) => {
     }),
 
     setBrowser: (browser) => run(async () => { set({ browser: (await api.updateSettings({ browser })).browser }); }),
+    setTheme: (theme) => run(async () => { set({ theme: (await api.updateSettings({ theme })).theme ?? "system" }); }),
     openProfile: () => run(async () => { const { current } = get(); if (current) await api.openProfile(current); }),
     openFollowers: () => run(async () => {
       const { current, browser } = get();

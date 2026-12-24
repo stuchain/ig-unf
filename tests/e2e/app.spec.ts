@@ -19,6 +19,7 @@ const PACKAGED_APP = process.env.IG_UNF_APP;
 async function open(): Promise<void> {
   app = await _electron.launch({
     cwd: os.tmpdir(),
+    colorScheme: null, // otherwise Playwright pretends that the computer is always set to light
     executablePath: PACKAGED_APP,
     args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
     env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
@@ -288,4 +289,16 @@ test("shows a new version with its notes, and Later leaves it waiting", async ()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await dialog.getByRole("button", { name: "Later" }).click();
   await expect(page.getByRole("button", { name: "Version 2.0.0 is ready" })).toBeVisible();
+});
+
+test("uses the dark or light colours you choose, also after a restart", async () => {
+  await open();
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.getByLabel("Appearance").selectOption("dark");
+  await expect.poll(ground).toBe("rgb(17, 17, 18)");
+  await app.close();
+  await open();
+  await expect.poll(ground).toBe("rgb(17, 17, 18)");
+  await page.getByLabel("Appearance").selectOption("light");
+  await expect.poll(ground).toBe("rgb(255, 255, 255)");
 });

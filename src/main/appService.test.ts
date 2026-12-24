@@ -18,7 +18,7 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
   platform = {
     suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updater: { getState: () => ({ status: "off", currentVersion: "1.2.3" }), check: vi.fn(), restart: vi.fn(), releasePage: "" }, openFile: vi.fn(async () => undefined),
-    dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined), checkInstagram: vi.fn(async () => "shown" as const) };
+    dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined), checkInstagram: vi.fn(async () => "shown" as const), setTheme: vi.fn() };
   service = await AppService.start(platform);
 });
 afterEach(() => fs.rm(dir, { recursive: true, force: true }));
@@ -28,6 +28,18 @@ async function importLists(following: string[], followers: string[], name = "ins
   return service.confirmImport(preview.id);
 }
 const find = async (username: string, from = service) => (await from.getState()).accounts.find((a) => a.username === username);
+
+describe("appearance", () => {
+  it("follows the computer until you choose, and remembers the choice", async () => {
+    expect(platform.setTheme).toHaveBeenLastCalledWith("system");
+    expect((await service.updateSettings({ theme: "dark" })).theme).toBe("dark");
+    expect(platform.setTheme).toHaveBeenLastCalledWith("dark");
+    await service.updateSettings({ theme: "pink" as never });
+    vi.mocked(platform.setTheme).mockClear();
+    await AppService.start(platform);
+    expect(platform.setTheme).toHaveBeenLastCalledWith("dark");
+  });
+});
 
 describe("Claude", () => {
   it("shows only valid suggestions for undecided accounts, and changes nothing by itself", async () => {

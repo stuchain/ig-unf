@@ -5,7 +5,7 @@ import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, ProfileCheck, Settings, Suggestion, UpdateState, WorkbookPreview } from "../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -30,9 +30,11 @@ export interface Platform {
   pickSavePath(defaultName: string): Promise<string | null>;
   checkInstagram(): Promise<ProfileCheck>;
   openDefaultBrowser(url: string): Promise<void>;
+  setTheme(theme: Theme): void;
 }
 
 const BROWSERS: BrowserType[] = ["embedded", "default", "chrome", "brave", "firefox", "edge"];
+const THEMES: Theme[] = ["system", "light", "dark"];
 const DECISION_LABELS = { keep: "Keep", remove: "Unfollow", mute: "Mute" } as const;
 const MAX_UNDO = 100;
 
@@ -51,7 +53,9 @@ export class AppService implements Api {
   }
 
   static async start(platform: Platform): Promise<AppService> {
-    return new AppService(platform, await new LibraryStore(platform.dataFolder).load());
+    const service = new AppService(platform, await new LibraryStore(platform.dataFolder).load());
+    service.applyTheme();
+    return service;
   }
 
   async getState(): Promise<AppState> {
@@ -159,10 +163,18 @@ export class AppService implements Api {
     await this.commit((library) => {
       const settings = { ...library.settings };
       if (change.browser && BROWSERS.includes(change.browser)) settings.browser = change.browser;
+      if (change.theme && THEMES.includes(change.theme)) settings.theme = change.theme;
       if (typeof change.lastList === "string") settings.lastList = change.lastList;
       return { ...library, settings };
     });
+    if (change.theme) this.applyTheme();
     return this.library.settings;
+  }
+
+  private applyTheme(): void {
+    const { theme } = this.library.settings;
+    // The file can be edited by hand, and Electron refuses anything else.
+    this.platform.setTheme(theme && THEMES.includes(theme) ? theme : "system");
   }
 
   // Excel

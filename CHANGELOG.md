@@ -2,6 +2,10 @@
 
 The section of a version is shown in the app when that version is ready to install.
 
+## 0.8.0
+
+- Dark mode. The app follows your computer. To choose Light or Dark yourself, use **Appearance** at the bottom of the Lists screen.
+
 ## 0.7.0
 
 - The app has a new look in black and white, with its own logo and icon. A full dot means keep and an empty ring means unfollow.
