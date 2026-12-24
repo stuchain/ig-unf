@@ -1,11 +1,12 @@
 import { useEffect, useState, type DragEvent } from "react";
-import { Undo2, X } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { accountsToDo } from "../shared/lists";
 import type { BrowserType } from "../shared/types";
 import { bridge } from "./api";
 import { GetExportView } from "./components/GetExportView";
 import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportDialogs";
 import { ListsView } from "./components/ListsView";
+import { Messages } from "./components/Messages";
 import { ReviewView } from "./components/ReviewView";
 import { Logo } from "./components/Dots";
 import { Button, selectClass } from "./components/ui";
@@ -14,6 +15,7 @@ import { handleShortcut, onKeyDown } from "./shortcuts";
 import { useStore } from "./state/useStore";
 
 const CHECK_MS = 5000;
+const UNDO_KEYS = navigator.platform.startsWith("Mac") ? "⌘Z" : "Ctrl+Z";
 
 export function App() {
   const { ready, view, load, checkDownloads, loadSuggestions, showUpdate, receiveDownload, profileUnavailable } = useStore();
@@ -43,20 +45,20 @@ export function App() {
 
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />
-    <Message />
-    {ready ? <main className="flex min-h-0 flex-1 flex-col">
+    {ready ? <main className="relative flex min-h-0 flex-1 flex-col">
       {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
-    </main> : null}
+      {view === "review" ? null : <Messages className="bottom-6" />}
+    </main> : <Messages className="bottom-6" />}
     <ExportPreviewDialog />
     <WorkbookPreviewDialog />
-    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-white/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
+    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 appear grid place-items-center bg-white/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
   </div>;
 }
 
 function Header() {
   const { view, queue, accounts, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
-  const tab = (active: boolean) => (active ? "" : "font-medium text-soft");
+  const tab = (active: boolean) => (active ? "" : "text-soft hover:text-ink");
   const inTodo = view === "review" && queue === "todo";
   return <header className="flex flex-wrap items-center gap-2 px-6 py-2.5">
     <Logo className="mr-2" />
@@ -66,25 +68,15 @@ function Header() {
     </nav>
     <div className="ml-auto flex items-center gap-3">
       <UpdateStatus />
-      <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title="Ctrl+Z. Only changes the app, not Instagram."><Undo2 size={16} />{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</Button>
-      <label className="flex items-center gap-2 text-sm text-soft">Open profiles in
-        <select value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-ink`}>
+      <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title={`${undoLabel ? `Undo: ${undoLabel}. ` : ""}${UNDO_KEYS}. Only changes the app, not Instagram.`}><Undo2 size={16} /><span className="max-w-44 truncate xl:max-w-80">{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</span></Button>
+      <label className="flex items-center gap-2 text-sm text-soft"><span className="sr-only xl:not-sr-only">Open profiles in</span>
+        <select title="Open profiles in" value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-ink`}>
           <option value="embedded">This window</option><option value="default">Default browser</option><option value="chrome">Chrome</option>
           <option value="brave">Brave</option><option value="firefox">Firefox</option><option value="edge">Edge</option>
         </select>
       </label>
     </div>
   </header>;
-}
-
-/** Errors and results, shown on every screen. */
-function Message() {
-  const { error, notice, dismissMessage } = useStore();
-  if (!error && !notice) return null;
-  return <div role={error ? "alert" : "status"} className={`flex items-center justify-between gap-4 px-6 py-2.5 text-sm font-medium ${error ? "bg-ink text-white" : "bg-fog"}`}>
-    <span className="break-words">{error ?? notice}</span>
-    <button type="button" aria-label="Dismiss" onClick={dismissMessage}><X size={16} /></button>
-  </div>;
 }
 
 function OfferStrip() {

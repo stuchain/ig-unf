@@ -1,11 +1,13 @@
+import { useLeaving } from "../motion";
 import { useStore } from "../state/useStore";
 import { Button, Dialog, formatDate, selectClass, Warnings } from "./ui";
 
 export function ExportPreviewDialog() {
-  const { exportPreview: preview, busy, confirmImport, cancelPreview } = useStore();
+  const { exportPreview, busy, confirmImport, cancelPreview } = useStore();
+  const { shown: preview, leaving } = useLeaving(exportPreview);
   if (!preview) return null;
   const { counts, changes } = preview;
-  return <Dialog title="Import this export?">
+  return <Dialog title="Import this export?" leaving={leaving} onClose={cancelPreview}>
     <p className="break-all text-sm text-soft">{preview.fileName}{preview.exportedAt ? `, made ${formatDate(preview.exportedAt)}` : ""}</p>
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Count label="Following" value={counts.following} />
@@ -27,10 +29,11 @@ export function ExportPreviewDialog() {
 }
 
 export function WorkbookPreviewDialog() {
-  const { workbookPreview: preview, busy, chooseWorkbookColumn, applyWorkbook, cancelPreview } = useStore();
+  const { workbookPreview, busy, chooseWorkbookColumn, applyWorkbook, cancelPreview } = useStore();
+  const { shown: preview, leaving } = useLeaving(workbookPreview);
   if (!preview) return null;
   const count = preview.decisions - preview.alreadyDecided;
-  return <Dialog title="Bring in decisions from Excel?">
+  return <Dialog title="Bring in decisions from Excel?" leaving={leaving} onClose={cancelPreview}>
     <p className="break-all text-sm text-soft">{preview.fileName}: {preview.accounts} accounts, {preview.decisions} with a decision</p>
     <label className="flex items-center gap-3 text-sm">Usernames are in
       <select className={selectClass} disabled={busy} value={preview.column} onChange={(event) => void chooseWorkbookColumn(Number(event.target.value))}>

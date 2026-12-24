@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { EXPORT_PAGE_URL } from "../../shared/instagram";
 import { useStore } from "../state/useStore";
 import { InstagramPane } from "./InstagramPane";
@@ -8,7 +9,7 @@ export function GetExportView() {
   return <div className="flex min-h-0 flex-1">
     <div className="min-w-0 flex-1">
       {browser === "embedded" ? <InstagramPane url={EXPORT_PAGE_URL} /> : <div className="grid h-full place-items-center p-8 text-center">
-        <div className="space-y-4"><p>The export page is open in your browser.</p><Button onClick={() => void getExport()}>Open it again</Button></div>
+        <div className="space-y-4"><p>The export page is open in your browser.</p><Button look="primary" onClick={() => void getExport()}><ExternalLink size={16} />Open again</Button></div>
       </div>}
     </div>
     <aside className="w-80 shrink-0 space-y-5 overflow-auto bg-fog px-6 py-5 text-sm">

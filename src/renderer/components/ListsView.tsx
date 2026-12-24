@@ -8,7 +8,7 @@ import { AboutVersion } from "./Updates";
 export function ListsView() {
   const { lastImport } = useStore();
   return <div className="min-h-0 flex-1 overflow-auto">
-    <div className="mx-auto w-full max-w-5xl space-y-12 px-8 pb-10 pt-6">
+    <div className="appear mx-auto w-full max-w-5xl space-y-12 px-8 pb-10 pt-6">
       <DownloadOfferBanner />
       {lastImport ? <><Suggestions /><Lists /><Changes /></> : <Welcome />}
       <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
@@ -24,7 +24,7 @@ export function ListsView() {
 function DownloadOfferBanner() {
   const { offer, busy, previewExport, dismissOffer } = useStore();
   if (!offer) return null;
-  return <section role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
+  return <section role="status" className="rise flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
     <div className="min-w-0">
       <h2 className="text-lg font-semibold tracking-tight">Instagram export found in your Downloads</h2>
       <p className="break-all text-sm">{offer.fileName}, downloaded {formatDate(offer.modifiedAt)}</p>
@@ -46,7 +46,7 @@ function ImportButtons() {
 
 function Welcome() {
   return <section className="space-y-7 pt-6">
-    <h1 className="max-w-xl text-5xl font-semibold leading-none tracking-tighter">Bring in your Instagram lists</h1>
+    <h1 className="text-5xl font-semibold leading-none tracking-tighter">Bring in your Instagram lists</h1>
     <ol className="max-w-2xl list-decimal space-y-2 pl-5">
       <li>Ask Instagram for an export of your followers and following. The app opens the right page and shows what to pick.</li>
       <li>Download the zip when Instagram says it is ready. That can take a while, and you can close the app until then.</li>
@@ -103,7 +103,7 @@ function Changes() {
   return <section>
     <h2 className="mb-1 text-xl font-semibold tracking-tight">Since your previous export</h2>
     <p className="mb-3 text-sm text-soft">Someone who changed their username shows up as one person gone and one new.</p>
-    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-2xl bg-fog px-5 py-4">
+    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
       <summary className="cursor-pointer text-sm font-semibold">{title} ({names.length})</summary>
       <ul className="mt-2 max-h-48 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-all py-0.5">@{name}</li>)}</ul>
     </details>)}</div>
@@ -135,7 +135,7 @@ function Suggestions() {
   const { suggestions, accounts, busy, openQueue, clearSuggestions } = useStore();
   const count = openSuggestions(suggestions, accounts).length;
   if (!count) return null;
-  return <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
+  return <section className="rise flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
     <div>
       <h2 className="text-lg font-semibold tracking-tight">Suggested by Claude: {count} {count === 1 ? "account" : "accounts"}</h2>
       <p className="text-sm">Nothing is decided until you approve it.</p>

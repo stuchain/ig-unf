@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLeaving } from "../motion";
 import { useStore } from "../state/useStore";
 import { Button, Dialog } from "./ui";
 
@@ -6,14 +7,15 @@ import { Button, Dialog } from "./ui";
 export function UpdateStatus() {
   const { update, busy, restartToUpdate, openReleasePage } = useStore();
   const [open, setOpen] = useState(false);
+  const { shown, leaving } = useLeaving(open || null);
   if (!update) return null;
   const { status, version, notes, problem, progress } = update;
-  if (status === "downloading") return <span className="text-sm text-soft">Downloading version {version}… {progress}%</span>;
+  if (status === "downloading") return <span className="text-sm tabular-nums text-soft">Downloading version {version}… {progress}%</span>;
   const failedInstall = status === "failed" && problem === "install";
   if (status !== "ready" && status !== "manual" && !failedInstall) return null;
   return <>
     <Button onClick={() => setOpen(true)}>Version {version} {failedInstall ? "did not install" : "is ready"}</Button>
-    {open ? <Dialog title={failedInstall ? `Version ${version} did not install` : `Version ${version} is ready`}>
+    {shown ? <Dialog title={failedInstall ? `Version ${version} did not install` : `Version ${version} is ready`} leaving={leaving} onClose={() => setOpen(false)}>
       {notes ? <Notes text={notes} /> : null}
       <p className="text-sm text-soft">
         {status === "ready" ? "If you choose Later, it is installed when you close the app."

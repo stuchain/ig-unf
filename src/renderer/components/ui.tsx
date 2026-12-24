@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const STYLES = {
   primary: "bg-ink text-white hover:bg-black/80",
@@ -6,13 +6,13 @@ const STYLES = {
   quiet: "hover:bg-fog"
 };
 
-export function Button({ look = "secondary", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES }) {
-  return <button type="button" {...props}
-    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40 ${STYLES[look]} ${className}`} />;
-}
-
-export function Key({ children }: { children: ReactNode }) {
-  return <kbd aria-hidden className="font-sans text-xs font-medium opacity-70">{children}</kbd>;
+/** A shortcut is shown on the button and lets the keyboard press it on screen. */
+export function Button({ look = "secondary", shortcut, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES; shortcut?: string }) {
+  // Saving takes a few milliseconds, so the disabled look waits a little. Otherwise every decision would flicker.
+  return <button type="button" {...props} data-shortcut={shortcut}
+    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-[background-color,opacity,transform] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 disabled:delay-200 ${STYLES[look]} ${className}`}>
+    {children}{shortcut ? <kbd aria-hidden className="font-sans text-xs font-medium opacity-70">{shortcut}</kbd> : null}
+  </button>;
 }
 
 export function Warnings({ items }: { items: string[] }) {
@@ -22,15 +22,24 @@ export function Warnings({ items }: { items: string[] }) {
   </ul>;
 }
 
-export function Dialog({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="fixed inset-0 z-20 grid place-items-center overflow-auto bg-black/40 p-6">
-    <section role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-xl space-y-4 rounded-[28px] bg-white p-8 shadow-2xl">
-      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-      {children}
-    </section>
-  </div>;
+/** A real modal window: Tab stays inside, Escape closes it, and the page behind can't be used. */
+export function Dialog({ title, leaving, onClose, children }: { title: string; leaving: boolean; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    // Closing it, rather than only removing it, gives the focus back to the button that opened it.
+    return () => element?.close();
+  }, []);
+  return <dialog ref={dialog} aria-label={title} onCancel={(event) => event.preventDefault()}
+    onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
+    className={`m-auto w-[calc(100%-3rem)] max-w-xl space-y-4 rounded-3xl bg-white p-8 text-ink shadow-2xl ${leaving ? "sink" : "rise"}`}>
+    <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+    {children}
+  </dialog>;
 }
 
-export const selectClass = "rounded-full border-0 bg-fog px-3 py-2 text-sm font-medium";
+export const selectClass = "select rounded-full bg-fog py-2 pl-4 pr-8 text-sm font-medium transition-colors hover:bg-line disabled:opacity-40 disabled:delay-200";
+export const inputClass = "rounded-full bg-fog px-4 py-2 text-sm font-medium placeholder:text-soft";
 export const formatDate = (iso?: string) =>
   (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");

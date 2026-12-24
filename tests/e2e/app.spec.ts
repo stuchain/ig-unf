@@ -86,9 +86,12 @@ test("from a downloaded export to finished unfollows", async () => {
   await expect(heading("cat")).toBeVisible();
 
   // A close friend needs a second press, and undo brings the account back.
+  const paneBox = () => page.locator("webview").boundingBox();
+  const before = await paneBox();
   await page.getByRole("button", { name: /^Unfollow/ }).click();
   await expect(page.getByRole("alert")).toContainText("close friend");
   await expect(heading("cat")).toBeVisible();
+  expect(await paneBox()).toEqual(before); // Instagram stays put when a message shows
   await page.keyboard.press("k");
   await expect(heading("ann")).toBeVisible(); // the skipped account returns
   await page.keyboard.press("Control+z");
@@ -238,6 +241,18 @@ test("unfollows someone and removes them as a follower", async () => {
   await importOffered();
   await page.getByRole("button", { name: "Review: Mutual" }).click();
   await expect(heading("ann")).toBeVisible();
+  // Shortcuts wait while a window is open, whichever side has the focus. Escape closes it.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send("ig-unf:update", { currentVersion: "1.0.0", version: "2.0.0", status: "ready" }));
+  await page.getByRole("button", { name: "Version 2.0.0 is ready" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("k");
+  await pressInPane("k");
+  await page.waitForTimeout(500);
+  await expect(page.getByText("0 of 2 handled")).toBeAttached();
+  await page.getByRole("dialog").getByRole("button", { name: "Later" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Version 2.0.0 is ready" })).toBeFocused();
   await page.keyboard.press("f");
   await expect(heading("bob")).toBeVisible();
   await page.keyboard.press("r");

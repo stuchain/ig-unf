@@ -1,11 +1,16 @@
+import { showPress } from "./motion";
 import { useStore } from "./state/useStore";
+
+const SAME_KEY: Record<string, string> = { 1: "k", 2: "r", 3: "m" };
 
 /** Handles one key, pressed in the app or passed on from the Instagram pane. */
 export function handleShortcut(key: string): void {
-  const { view, queue, exportPreview, workbookPreview, decide, finish, skip, undo, setUnavailable, acceptSuggestion } = useStore.getState();
-  if (exportPreview || workbookPreview) return;
+  const { view, queue, decide, finish, skip, undo, setUnavailable, acceptSuggestion } = useStore.getState();
+  // An open window has to be answered first, whether the key comes from the app or from Instagram.
+  if (document.querySelector("dialog[open]")) return;
   if (key === "undo") return void undo();
   if (view !== "review") return;
+  showPress(SAME_KEY[key] ?? key);
   if (key === "s") return skip();
   if (queue === "unavailable") return;
   if (key === "x") return void setUnavailable(true);
