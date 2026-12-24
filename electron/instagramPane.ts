@@ -32,12 +32,21 @@ const ISOLATED_WORLD = 1000;
 const NOT_AVAILABLE_CHECKS_MS = [300, 700, 1000, 2000, 3000];
 
 let shownPane: WebContents | null = null;
+const PICTURE_AGAIN_MS = 30;
 
 /** What the pane shows now, for the animation that carries it away. */
 export async function takePicture(): Promise<Uint8Array | null> {
   if (!shownPane || shownPane.isDestroyed()) return null;
-  const picture = await shownPane.capturePage();
-  if (picture.isEmpty()) return null;
+  const pane = shownPane;
+  const capture = () => pane.capturePage().catch(() => null);
+  let picture = await capture();
+  if (!picture || picture.isEmpty()) {
+    // Right after a page comes in there can be nothing to take a picture of yet. A moment later there is.
+    await new Promise((resolve) => { setTimeout(resolve, PICTURE_AGAIN_MS); });
+    if (pane.isDestroyed()) return null;
+    picture = await capture();
+  }
+  if (!picture || picture.isEmpty()) return null;
   const pixels = picture.toBitmap();
   if (pixels[3] === 255) return picture.toJPEG(90);
   // A page without a ground of its own is see-through here and white on screen. JPEG would make it black.

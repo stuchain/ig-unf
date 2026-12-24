@@ -314,7 +314,17 @@ test("never shows a page from before under the next name", async () => {
     let asked = 0;
     protocol.handle("https", async () => {
       await new Promise((resolve) => { setTimeout(resolve, [30, 120, 60, 200][asked++ % 4]); });
-      return new Response("<title>Instagram</title>", { headers: { "content-type": "text/html" } });
+      // The start of the page comes first and the rest later, like on a real connection. In between it is not ready.
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(page) {
+          page.enqueue(encoder.encode(`<title>Instagram</title>${" ".repeat(2000)}`));
+          await new Promise((resolve) => { setTimeout(resolve, 150); });
+          page.enqueue(encoder.encode("<p>The rest</p>"));
+          page.close();
+        }
+      });
+      return new Response(body, { headers: { "content-type": "text/html" } });
     });
   });
   await importOffered();
@@ -335,6 +345,13 @@ test("never shows a page from before under the next name", async () => {
   for (const [i, key] of ["k", "r", "k", "Control+z", "k", "m", "Control+z", "Control+z", "s", "k", "r", "k", "Control+z", "m"].entries()) {
     await page.keyboard.press(key);
     await page.waitForTimeout([40, 140, 90, 250, 20][i % 5]);
+  }
+  // Undo while the next page has started to come in, but is not ready.
+  for (const wait of [60, 120, 180, 240]) {
+    await expect(page.locator("webview.settle")).toBeVisible();
+    await page.keyboard.press("k");
+    await page.waitForTimeout(wait);
+    await page.keyboard.press("Control+z");
   }
   await expect(page.locator("webview.settle")).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0, { timeout: 10_000 });
@@ -366,16 +383,19 @@ test("moves as much as you choose, also after a restart", async () => {
   await expect(heading("ann")).toBeVisible();
   const loaded = () => expect(page.locator("webview.settle")).toBeVisible();
   await loaded();
+  // For a moment after a page comes in there is nothing to take a picture of.
   // A computer without graphics, or one too slow to take the picture in time, simply shows the next person.
-  const pictureMs = await page.evaluate(async () => {
-    const { igUnf } = window as unknown as { igUnf: { call(method: string, args: unknown[]): Promise<unknown> } };
-    let start = 0;
-    for (let i = 0; i < 4; i++) { start = performance.now(); await igUnf.call("takePicture", []); }
-    return performance.now() - start;
+  const pictureMs = () => page.evaluate(async () => {
+    const { igUnf } = window as unknown as { igUnf: { call(method: string, args: unknown[]): Promise<{ value?: Uint8Array | null }> } };
+    const start = performance.now();
+    const { value } = await igUnf.call("takePicture", []);
+    return value ? performance.now() - start : null;
   });
+  if (canDraw) await expect.poll(pictureMs).not.toBeNull();
+  const quickly = canDraw && (await pictureMs() ?? Infinity) < 100;
   await page.keyboard.press("r");
   await expect(heading("bob")).toBeVisible();
-  if (canDraw && pictureMs < 100) await expect.poll(flights).toBe(1);
+  if (quickly) await expect.poll(flights).toBe(1);
   await expect(page.locator("canvas")).toHaveCount(0);
   await loaded();
   await page.keyboard.press("Control+z");

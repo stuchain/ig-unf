@@ -19,8 +19,9 @@ const isLight = (colour: string) => { const [red = 0, green = 0, blue = 0] = (co
 /** Instagram inside the app. The main process limits what this page may open. */
 export function InstagramPane({ url }: { url: string }) {
   const pane = useRef<HTMLElement>(null);
-  const [loadedUrl, setLoadedUrl] = useState<string>();
-  const [arrivedUrl, setArrivedUrl] = useState<string>();
+  // Starts over with every page asked for, also when it is one that was here before: another may have come in since.
+  const [visit, setVisit] = useState({ url, arrived: false, ready: false });
+  if (visit.url !== url) setVisit({ url, arrived: false, ready: false });
   const [ground, setGround] = useState<string>();
   const asked = useRef(new Set<string>());
   useEffect(() => {
@@ -29,16 +30,17 @@ export function InstagramPane({ url }: { url: string }) {
     // A page from before can still come in or report that it is ready after you have moved on. Only the new page counts.
     asked.current.add(pathOf(url));
     let arrived = false;
+    const change = (news: { arrived?: boolean; ready?: boolean }) => setVisit((now) => (now.url === url ? { ...now, ...news } : now));
     const onArrive = (event: Event) => {
       const { isMainFrame, url: page } = event as Event & { isMainFrame?: boolean; url?: string };
       if (!isMainFrame || (pathOf(page) !== pathOf(url) && asked.current.has(pathOf(page)))) return;
       arrived = true;
-      setArrivedUrl(url);
+      change({ arrived });
     };
-    const onReady = () => { if (arrived) setLoadedUrl(url); };
+    const onReady = () => { if (arrived) change({ ready: true }); };
     const onFail = (event: Event) => {
       const { errorCode, isMainFrame } = event as Event & { errorCode?: number; isMainFrame?: boolean };
-      if (isMainFrame && errorCode !== ABORTED) setLoadedUrl(url);
+      if (isMainFrame && errorCode !== ABORTED) change({ ready: true });
     };
     element.addEventListener("load-commit", onArrive);
     element.addEventListener("dom-ready", onReady);
@@ -49,7 +51,7 @@ export function InstagramPane({ url }: { url: string }) {
       element.removeEventListener("did-fail-load", onFail);
     };
   }, [url]);
-  const ready = loadedUrl === url;
+  const ready = visit.url === url && visit.ready;
   useLayoutEffect(() => {
     shownPane.element = pane.current;
     shownPane.ready = ready;
@@ -73,6 +75,6 @@ export function InstagramPane({ url }: { url: string }) {
   // The colour behind it stays, so going through people fast in the dark doesn't flash between black and white.
   return <div className="relative h-full w-full overflow-hidden bg-paper" style={ground ? { backgroundColor: ground, color: isLight(ground) ? "#111112" : "#fff" } : undefined}>
     {ready ? null : <svg key={url} aria-hidden viewBox="0 0 41 20" fill="none" className="loading absolute left-1/2 top-1/2 h-6 -translate-x-1/2 -translate-y-1/2 overflow-visible"><Dot x={10} kind="full" /><Dot x={31} kind="ring" /></svg>}
-    <webview ref={pane} src={url} partition="persist:ig-unf" {...allowPopups} className={`h-full w-full bg-white ${ready ? "settle" : arrivedUrl === url ? "opacity-0" : "leave"}`} />
+    <webview ref={pane} src={url} partition="persist:ig-unf" {...allowPopups} className={`h-full w-full bg-white ${ready ? "settle" : visit.arrived ? "opacity-0" : "leave"}`} />
   </div>;
 }
