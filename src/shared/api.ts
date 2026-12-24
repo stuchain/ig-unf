@@ -18,6 +18,8 @@ export interface Api {
   /** Opens a profile that certainly exists, to tell profiles that are gone from Instagram limiting you. */
   checkInstagram(): Promise<ProfileCheck>;
   undo(): Promise<AccountChange>;
+  /** What the Instagram pane shows now, as a JPEG. Only for the animation: it is not saved anywhere. */
+  takePicture(): Promise<Uint8Array | null>;
   openProfile(username: string): Promise<void>;
   openFollowers(): Promise<void>;
   openExportPage(): Promise<void>;

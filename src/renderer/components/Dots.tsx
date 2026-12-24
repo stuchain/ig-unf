@@ -9,7 +9,7 @@ function Svg({ width, children, className = "", label }: { width: number; childr
 
 type DotKind = "full" | "ring" | "dashed" | "cross";
 
-function Dot({ x, kind }: { x: number; kind: DotKind }) {
+export function Dot({ x, kind }: { x: number; kind: DotKind }) {
   if (kind === "full") return <circle cx={x} cy={10} r={9} fill="currentColor" />;
   if (kind === "cross") return <path d={`M${x - 5} 5l10 10m0-10l-10 10`} stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />;
   return <circle cx={x} cy={10} r={7.7} stroke="currentColor" strokeWidth={2.6} strokeDasharray={kind === "dashed" ? "3.4 2.65" : undefined} />;
@@ -35,10 +35,7 @@ export function ListDots({ id }: { id: ListId }) {
   return <Svg width={41} className="!h-7"><Dot x={10} kind={you} />{them ? <Dot x={31} kind={them} /> : null}</Svg>;
 }
 
-/** Keep is a full dot and Unfollow an empty one, on the buttons and in the list. */
-export function KeepDot() { return <Svg width={20} className="!h-4"><Dot x={10} kind="full" /></Svg>; }
-export function UnfollowDot() { return <Svg width={20} className="!h-4"><Dot x={10} kind="ring" /></Svg>; }
-
+/** The same marks as on the buttons (see ActionIcon). */
 export function DecisionDot({ account }: { account: Account }) {
   if (isUnavailable(account)) return <Svg width={20} className="!h-3"><Dot x={10} kind="cross" /></Svg>;
   if (account.decision === "keep") return <Svg width={20} className="!h-3"><Dot x={10} kind="full" /></Svg>;

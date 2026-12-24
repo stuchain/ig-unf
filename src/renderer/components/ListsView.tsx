@@ -1,8 +1,10 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
 import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
+import { inTurn, useCountUp } from "../motion";
 import type { Theme } from "../../shared/types";
 import { useStore } from "../state/useStore";
 import { ListDots } from "./Dots";
+import { MotionSlider } from "./MotionSlider";
 import { Button, formatDate, selectClass } from "./ui";
 import { AboutVersion } from "./Updates";
 
@@ -17,7 +19,7 @@ export function ListsView() {
         <ExcelActions />
         <ClaudeConnection />
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-x-12 gap-y-4 text-sm text-soft"><AboutVersion /><Appearance /></footer>
+      <footer className="flex flex-wrap items-center justify-between gap-x-12 gap-y-4 text-sm text-soft"><AboutVersion /><div className="flex flex-wrap items-center gap-x-10 gap-y-4"><MotionSlider /><Appearance /></div></footer>
     </div>
   </div>;
 }
@@ -25,7 +27,7 @@ export function ListsView() {
 function Appearance() {
   const { theme, busy, setTheme } = useStore();
   return <label className="flex items-center gap-2">Appearance
-    <select value={theme} disabled={busy} onChange={(event) => void setTheme(event.target.value as Theme)} className={`${selectClass} text-ink`}>
+    <select value={theme} disabled={busy} onChange={(event) => void setTheme(event.target.value as Theme, event.target)} className={`${selectClass} text-ink`}>
       <option value="system">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option>
     </select>
   </label>;
@@ -83,9 +85,9 @@ function Lists() {
       {unfinished ? <Button look="primary" className="px-6 py-3 text-base" onClick={() => openQueue(unfinished.id)}>Continue: {unfinished.title}, {unfinished.left.toLocaleString()} left</Button> : null}
     </div>
     <ul className="-mx-5">
-      {lists.map((list) => <li key={list.id}>
+      {lists.map((list, i) => <li key={list.id} className="rise" style={inTurn(i)}>
         <button type="button" disabled={!list.total} aria-label={`Review: ${list.title}`} aria-describedby={`about-${list.id}`} onClick={() => openQueue(list.id)}
-          className="flex w-full items-center gap-6 rounded-3xl px-5 py-4 text-left transition-colors enabled:hover:bg-fog disabled:opacity-50">
+          className="list-row flex w-full items-center gap-6 rounded-3xl px-5 py-4 text-left transition-colors enabled:hover:bg-fog disabled:opacity-50">
           <span className="w-16 shrink-0"><ListDots id={list.id} /></span>
           <span id={`about-${list.id}`} className="flex min-w-0 flex-1 items-center gap-6">
             <span className="min-w-0 flex-1">
@@ -93,12 +95,16 @@ function Lists() {
               <span className="block text-sm text-soft">{list.description}</span>
             </span>
             <span className="shrink-0 text-sm text-soft">{!list.total || list.id === "unavailable" ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</span>
-            <span className="w-28 shrink-0 text-right text-4xl font-semibold tracking-tighter tabular-nums">{list.total.toLocaleString()}</span>
+            <span className="w-28 shrink-0 text-right text-4xl font-semibold tracking-tighter tabular-nums"><CountUp value={list.total} /></span>
           </span>
         </button>
       </li>)}
     </ul>
   </section>;
+}
+
+function CountUp({ value }: { value: number }) {
+  return <>{useCountUp(value).toLocaleString()}</>;
 }
 
 function Changes() {

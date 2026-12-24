@@ -50,6 +50,7 @@ Import your Instagram export, then press **Use the file from the previous versio
 - Instagram identifies people by username. Someone who renamed their account looks like one person gone and one new.
 - Meta may ask for extra login steps inside the app. If that is a problem, choose a browser under **Open profiles in**.
 - The app is light or dark like your computer. To choose yourself, use **Appearance** at the bottom of the Lists screen.
+- **Animations**, next to it, sets how much the app moves: Little, Medium or A lot. If your computer is set to reduce motion, the app stays on Little.
 
 ## Your data
 

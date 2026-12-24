@@ -2,6 +2,8 @@ export type Decision = "keep" | "remove" | "mute";
 /** Whether Instagram shows a profile that certainly exists. "unknown" when that could not be seen. */
 export type ProfileCheck = "shown" | "notShown" | "unknown";
 export type Theme = "system" | "light" | "dark";
+/** How much the app moves. */
+export type MotionLevel = "little" | "medium" | "lots";
 export type BrowserType = "embedded" | "default" | "chrome" | "brave" | "firefox" | "edge";
 
 /** One Instagram profile. Dates are ISO strings. */
@@ -72,6 +74,8 @@ export interface Settings {
   browser: BrowserType;
   /** Not set means the same as the computer. */
   theme?: Theme;
+  /** Not set means medium. */
+  motion?: MotionLevel;
   /** The list you reviewed last, so the app can offer to continue. */
   lastList?: string;
 }

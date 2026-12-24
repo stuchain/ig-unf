@@ -18,7 +18,7 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ig-unf-"));
   platform = {
     suggestionsFile: path.join(dir, "home", "suggestions.json"), claudeServerFile: path.join(dir, "server.js"), version: "1.2.3", updater: { getState: () => ({ status: "off", currentVersion: "1.2.3" }), check: vi.fn(), restart: vi.fn(), releasePage: "" }, openFile: vi.fn(async () => undefined),
-    dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined), checkInstagram: vi.fn(async () => "shown" as const), setTheme: vi.fn() };
+    dataFolder: data(), downloadsFolder: dir, pickFile: vi.fn(), pickSavePath: vi.fn(), openDefaultBrowser: vi.fn(async () => undefined), checkInstagram: vi.fn(async () => "shown" as const), setTheme: vi.fn(), takePicture: vi.fn(async () => null) };
   service = await AppService.start(platform);
 });
 afterEach(() => fs.rm(dir, { recursive: true, force: true }));
@@ -38,6 +38,14 @@ describe("appearance", () => {
     vi.mocked(platform.setTheme).mockClear();
     await AppService.start(platform);
     expect(platform.setTheme).toHaveBeenLastCalledWith("dark");
+  });
+});
+
+describe("animations", () => {
+  it("remembers how much the app moves, and only accepts the three amounts", async () => {
+    expect((await service.updateSettings({ motion: "lots" })).motion).toBe("lots");
+    expect((await service.updateSettings({ motion: "wild" as never })).motion).toBe("lots");
+    expect((await (await AppService.start(platform)).getState()).settings.motion).toBe("lots");
   });
 });
 

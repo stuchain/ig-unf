@@ -5,7 +5,7 @@ import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -31,10 +31,12 @@ export interface Platform {
   checkInstagram(): Promise<ProfileCheck>;
   openDefaultBrowser(url: string): Promise<void>;
   setTheme(theme: Theme): void;
+  takePicture(): Promise<Uint8Array | null>;
 }
 
 const BROWSERS: BrowserType[] = ["embedded", "default", "chrome", "brave", "firefox", "edge"];
 const THEMES: Theme[] = ["system", "light", "dark"];
+const MOTION_LEVELS: MotionLevel[] = ["little", "medium", "lots"];
 const DECISION_LABELS = { keep: "Keep", remove: "Unfollow", mute: "Mute" } as const;
 const MAX_UNDO = 100;
 
@@ -151,6 +153,10 @@ export class AppService implements Api {
     return this.platform.checkInstagram();
   }
 
+  takePicture(): Promise<Uint8Array | null> {
+    return this.platform.takePicture();
+  }
+
   async openFollowers(): Promise<void> {
     await openInBrowser(this.library.settings.browser, followersUrl(this.library.imports[0]?.owner), this.platform.openDefaultBrowser);
   }
@@ -164,6 +170,7 @@ export class AppService implements Api {
       const settings = { ...library.settings };
       if (change.browser && BROWSERS.includes(change.browser)) settings.browser = change.browser;
       if (change.theme && THEMES.includes(change.theme)) settings.theme = change.theme;
+      if (change.motion && MOTION_LEVELS.includes(change.motion)) settings.motion = change.motion;
       if (typeof change.lastList === "string") settings.lastList = change.lastList;
       return { ...library, settings };
     });

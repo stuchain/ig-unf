@@ -4,7 +4,7 @@ import { AppService } from "../src/main/appService";
 import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
-import { checkInstagram, setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
+import { checkInstagram, setUpInstagramPane, setUpPaneDownloads, takePicture } from "./instagramPane";
 import { createUpdater } from "./updates";
 
 const PAGE = path.join(__dirname, "..", "..", "dist", "index.html");
@@ -47,6 +47,7 @@ async function start(): Promise<void> {
     },
     checkInstagram,
     setTheme: (theme) => { nativeTheme.themeSource = theme; },
+    takePicture,
     openDefaultBrowser: (url) => shell.openExternal(url),
     async pickFile({ title, name, extension }) {
       const result = await dialog.showOpenDialog({ title, filters: [{ name, extensions: [extension] }], properties: ["openFile"] });

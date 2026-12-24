@@ -51,7 +51,7 @@ export function App() {
     </main> : <Messages className="bottom-6" />}
     <ExportPreviewDialog />
     <WorkbookPreviewDialog />
-    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 appear grid place-items-center bg-paper/90 text-4xl font-semibold tracking-tight">Drop the export here</div> : null}
+    {drop.active ? <div className="pointer-events-none fixed inset-0 z-30 appear grid place-items-center bg-paper/90 text-4xl font-semibold tracking-tight"><span className="pop">Drop the export here</span></div> : null}
   </div>;
 }
 
@@ -82,7 +82,7 @@ function Header() {
 function OfferStrip() {
   const { offer, busy, previewExport } = useStore();
   if (!offer) return null;
-  return <div role="status" className="flex items-center justify-between gap-4 bg-fog px-6 py-2 text-sm">
+  return <div role="status" className="rise flex items-center justify-between gap-4 bg-fog px-6 py-2 text-sm">
     <span className="break-all">Your export is in Downloads: {offer.fileName}</span>
     <Button look="primary" disabled={busy} onClick={() => void previewExport(offer.path)}>Import this</Button>
   </div>;
