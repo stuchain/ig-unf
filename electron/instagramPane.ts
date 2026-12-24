@@ -1,8 +1,8 @@
 import path from "node:path";
 import fs from "node:fs";
-import { session, shell, type BrowserWindow, type Input, type WebContents } from "electron";
-import { isAllowedInPane, parseUsername } from "../src/shared/instagram";
-import type { DownloadOffer } from "../src/shared/types";
+import { BrowserWindow, session, shell, type Input, type WebContents } from "electron";
+import { isAllowedInPane, parseUsername, profileUrl } from "../src/shared/instagram";
+import type { DownloadOffer, ProfileCheck } from "../src/shared/types";
 
 export const PANE_PARTITION = "persist:ig-unf";
 
@@ -22,6 +22,11 @@ const SHOWS_NOT_AVAILABLE = `(() => {
   return [...document.querySelectorAll("h1, h2, h3, span, div")].some((element) =>
     element.childElementCount === 0 && element.getClientRects().length > 0 && message.test(element.textContent.trim()));
 })()`;
+/** Instagram's own account: it exists for everyone. */
+const KNOWN_PROFILE = "instagram";
+/** True when the page is really that profile: its name is in the title, or it links to its followers. */
+const SHOWS_KNOWN_PROFILE = `(() => document.title.toLowerCase().includes("(@${KNOWN_PROFILE})")
+  || Boolean(document.querySelector('a[href^="/${KNOWN_PROFILE}/followers"]')))()`;
 const ISOLATED_WORLD = 1000;
 /** Instagram fills in its pages after they load, so the message can appear a little later. */
 const NOT_AVAILABLE_CHECKS_MS = [300, 700, 1000, 2000, 3000];
@@ -68,6 +73,31 @@ function watchForUnavailable(window: BrowserWindow, pane: WebContents): void {
       }
     }
   });
+}
+
+/** Opens a profile that certainly exists in a hidden window, with the login of the pane. */
+export async function checkInstagram(): Promise<ProfileCheck> {
+  const window = new BrowserWindow({
+    show: false, width: 1200, height: 900,
+    webPreferences: { partition: PANE_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const page = window.webContents;
+  page.setAudioMuted(true);
+  page.setWindowOpenHandler(() => ({ action: "deny" }));
+  page.on("will-navigate", (event) => { if (!isAllowedInPane(event.url)) event.preventDefault(); });
+  const isTrue = async (code: string) => (await page.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]).catch(() => false)) === true;
+  try {
+    void page.loadURL(profileUrl(KNOWN_PROFILE)).catch(() => undefined);
+    for (const wait of NOT_AVAILABLE_CHECKS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (window.isDestroyed()) return "unknown";
+      if (await isTrue(SHOWS_NOT_AVAILABLE)) return "notShown";
+      if (await isTrue(SHOWS_KNOWN_PROFILE)) return "shown";
+    }
+    return "unknown";
+  } finally {
+    if (!window.isDestroyed()) window.destroy();
+  }
 }
 
 /** Exports downloaded inside the pane go to the Downloads folder and are offered for import straight away. */
