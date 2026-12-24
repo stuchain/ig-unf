@@ -1,6 +1,6 @@
 {
   "name": "ig-unf",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Review who you follow on Instagram, using your own Instagram export",
   "main": "dist-electron/electron/main.js",
   "scripts": {

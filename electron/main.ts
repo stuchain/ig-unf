@@ -4,7 +4,7 @@ import { AppService } from "../src/main/appService";
 import { dispatch } from "../src/main/dispatch";
 import { defaultSuggestionsFile } from "../src/main/library/suggestions";
 import { CALL_CHANNEL } from "../src/shared/api";
-import { setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
+import { checkInstagram, setUpInstagramPane, setUpPaneDownloads } from "./instagramPane";
 import { createUpdater } from "./updates";
 
 const PAGE = path.join(__dirname, "..", "..", "dist", "index.html");
@@ -43,6 +43,7 @@ async function start(): Promise<void> {
       // An empty answer means it opened. Otherwise show the file, so it can be dragged into Claude.
       if (await shell.openPath(file)) shell.showItemInFolder(file);
     },
+    checkInstagram,
     openDefaultBrowser: (url) => shell.openExternal(url),
     async pickFile({ title, name, extension }) {
       const result = await dialog.showOpenDialog({ title, filters: [{ name, extensions: [extension] }], properties: ["openFile"] });

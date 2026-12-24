@@ -27,7 +27,11 @@ async function open(): Promise<void> {
     session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
       const { pathname } = new URL(request.url);
       // Like Instagram, the message is added by a script after the page has loaded.
-      const body = pathname.startsWith("/gone")
+      const limited = Boolean((globalThis as { limited?: boolean }).limited);
+      if (pathname === "/instagram/" && !limited) {
+        return new Response("<title>Instagram</title><script>setTimeout(() => { document.title = 'Instagram (@instagram) • Instagram photos'; }, 400)</script>", { headers: { "content-type": "text/html; charset=utf-8" } });
+      }
+      const body = pathname.startsWith("/gone") || limited
         ? `<main></main><script>setTimeout(() => { document.querySelector("main").innerHTML = "<h2>Sorry, this page isn't available.</h2>"; }, 400)</script>`
         : `<h1>${pathname}</h1><p>My bio: sorry, this page isn't available. Joke!</p><input id="box">`;
       return new Response(`<meta charset="utf-8"><body>${body}</body>`, { headers: { "content-type": "text/html" } });
@@ -111,15 +115,32 @@ test("from a downloaded export to finished unfollows", async () => {
   await expect(page.getByRole("button", { name: "To do on Instagram (0)" })).toBeVisible();
 });
 
-test("moves past profiles that are not available, but not endlessly", async () => {
+test("keeps moving past profiles that are gone, however many come in a row", async () => {
+  const gone = Array.from({ length: 8 }, (_, n) => `gone${n + 1}`);
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"), { following: [...gone, "here"], followers: ["dan"], pending: [] });
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(page.getByText("Checking that Instagram still shows other profiles")).toBeVisible();
+  await expect(heading("here")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Not available", { exact: true })).toHaveCount(gone.length);
+  // The windows used for checking are closed again.
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+});
+
+test("stops moving past profiles when Instagram shows none at all", async () => {
   await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
     { following: ["__deleted__abc", "gone1", "here", "gone2", "gone3", "gone4"], followers: ["dan"], pending: [] });
   await open();
   await importOffered();
+  const limit = (limited: boolean) => app.evaluate((_electron, value) => { (globalThis as { limited?: boolean }).limited = value; }, limited);
+  await limit(true);
   await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
-  // gone1, gone2 and gone3 are moved past; the fourth in a row stays on screen with a warning.
-  await expect(page.getByRole("alert")).toContainText("Several profiles in a row");
+  // Three are moved past; at the fourth in a row, Instagram's own profile isn't shown either.
+  await expect(page.getByRole("alert")).toContainText("may be limiting you");
   await expect(heading("gone4")).toBeVisible();
+  await limit(false);
   await page.keyboard.press("x");
   await expect(heading("here")).toBeVisible();
   // The same words in someone's bio don't count.

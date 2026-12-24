@@ -1,4 +1,6 @@
 export type Decision = "keep" | "remove" | "mute";
+/** Whether Instagram shows a profile that certainly exists. "unknown" when that could not be seen. */
+export type ProfileCheck = "shown" | "notShown" | "unknown";
 export type BrowserType = "embedded" | "default" | "chrome" | "brave" | "firefox" | "edge";
 
 /** One Instagram profile. Dates are ISO strings. */

@@ -5,8 +5,8 @@ import { api } from "../api";
 
 /** What the review screen walks through: one of your lists, or the decisions still to carry out. */
 export type Queue = ListId | "todo" | "suggested";
-/** After this many unavailable profiles in a row, the cause may be Instagram limiting you rather than the profiles. */
-const MAX_UNAVAILABLE_IN_ROW = 3;
+/** After this many unavailable profiles in a row, the app checks that Instagram isn't limiting you before it goes on. */
+const UNAVAILABLE_BEFORE_CHECK = 3;
 
 export type View = "lists" | "getExport" | "review";
 
@@ -36,7 +36,7 @@ interface Store {
   /** The Instagram side shows your own followers instead of the current profile. */
   showingFollowers: boolean;
 
-  /** Unavailable profiles the app has just moved past by itself. */
+  /** Unavailable profiles the app has moved past by itself since you last did something, or since the last check. */
   unavailableInRow: number;
   /** Accounts you said do open, so the app doesn't mark them again until it is restarted. */
   trusted: ReadonlySet<string>;
@@ -192,16 +192,30 @@ export const useStore = create<Store>((set, get) => {
       advance();
     }),
     async profileUnavailable(username) {
-      const { view, queue, current, accounts, trusted, unavailableInRow, busy } = get();
-      const account = accounts[username];
-      if (busy || view !== "review" || queue === "unavailable" || current !== username || !account || isUnavailable(account) || trusted.has(username)) return;
-      if (unavailableInRow >= MAX_UNAVAILABLE_IN_ROW) {
-        set({ error: "Several profiles in a row are not available. Instagram may be limiting you for a while. Open one in your browser to check; if it is really gone, press Not available." });
-        return;
+      const applies = () => {
+        const { view, queue, current, accounts, trusted, busy } = get();
+        const account = accounts[username];
+        return !busy && view === "review" && queue !== "unavailable" && current === username && account && !isUnavailable(account) && !trusted.has(username);
+      };
+      if (!applies()) return;
+      if (get().unavailableInRow >= UNAVAILABLE_BEFORE_CHECK) {
+        const checking = "Several profiles in a row are not available. Checking that Instagram still shows other profiles…";
+        set({ notice: checking });
+        // You can go on in the meantime, so what is on screen may have changed when the answer comes.
+        const result = await api.checkInstagram().catch(() => "unknown" as const);
+        if (get().notice === checking) set({ notice: undefined });
+        if (!applies()) return;
+        if (result !== "shown") {
+          set({ error: result === "notShown"
+            ? `Instagram isn't showing any profiles right now, so it may be limiting you. Wait a while before you go on. The last ${UNAVAILABLE_BEFORE_CHECK} profiles may still exist: Undo brings them back.`
+            : "Several profiles in a row are not available, and the app couldn't check if Instagram is limiting you. Open one in your browser to check; if it is really gone, press Not available." });
+          return;
+        }
+        set({ unavailableInRow: 0 });
       }
       await run(async () => {
         applyChange(await api.setUnavailable(username, true));
-        set({ unavailableInRow: unavailableInRow + 1, notice: `@${username} is not available on Instagram, so it was moved to “Profile not available”.` });
+        set({ unavailableInRow: get().unavailableInRow + 1, notice: `@${username} is not available on Instagram, so it was moved to “Profile not available”.` });
         advance();
       });
     },

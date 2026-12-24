@@ -5,7 +5,7 @@ import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, Settings, Suggestion, UpdateState, WorkbookPreview } from "../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, ProfileCheck, Settings, Suggestion, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -28,6 +28,7 @@ export interface Platform {
   openFile(file: string): Promise<void>;
   pickFile(options: { title: string; name: string; extension: string }): Promise<string | null>;
   pickSavePath(defaultName: string): Promise<string | null>;
+  checkInstagram(): Promise<ProfileCheck>;
   openDefaultBrowser(url: string): Promise<void>;
 }
 
@@ -140,6 +141,10 @@ export class AppService implements Api {
   async openProfile(username: string): Promise<void> {
     const { browser } = this.library.settings;
     await openInBrowser(browser, profileUrl(this.account(username).username), this.platform.openDefaultBrowser);
+  }
+
+  checkInstagram(): Promise<ProfileCheck> {
+    return this.platform.checkInstagram();
   }
 
   async openFollowers(): Promise<void> {
