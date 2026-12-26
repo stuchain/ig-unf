@@ -6,7 +6,10 @@ A desktop app for cleaning up who you follow on Instagram. It shows who doesn't 
 
 It works from the export Instagram gives you, so there is no scraping. It never clicks anything on Instagram either. You unfollow people yourself.
 
-![Going through the people who don't follow back and choosing keep or unfollow](docs/review.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/review-dark.gif">
+  <img src="docs/review-light.gif" alt="Going through the people who don't follow back and choosing keep or unfollow">
+</picture>
 
 ## Download
 
@@ -24,15 +27,23 @@ On a Mac, drag the app to Applications first. After that it updates itself.
 
 **1. Import your lists.** The app takes you to Instagram's export page and tells you what to pick. When you download the zip, it finds it in your Downloads folder.
 
-![Importing an Instagram export](docs/import.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/import-dark.gif">
+  <img src="docs/import-light.gif" alt="Importing an Instagram export">
+</picture>
 
 **2. Go through people.** Press `K` to keep, `R` to unfollow, `M` to mute or `S` to skip. `Ctrl+Z` (`Cmd+Z` on a Mac) takes back the last one.
 
 **3. Unfollow them on Instagram.** The app opens each profile you decided to unfollow. Unfollow there, then press `D` for the next one.
 
-![Working through the to-do list](docs/todo.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/todo-dark.gif">
+  <img src="docs/todo-light.gif" alt="Working through the to-do list">
+</picture>
 
 Import a new export whenever you like. Your decisions stay, and you see who stopped following you since the last one.
+
+The app has a light and a dark look and follows your computer. You can change that, and how much things move, at the bottom of the Lists screen.
 
 The [guide](docs/guide.md) covers the rest: all the shortcuts, Excel, and getting suggestions from Claude.
 
