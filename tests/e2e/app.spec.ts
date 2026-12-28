@@ -24,7 +24,9 @@ async function open(): Promise<void> {
     args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
     env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
   });
-  await app.evaluate(({ session, shell }) => {
+  await app.evaluate(async ({ app: electronApp, session, shell }) => {
+    // On a slow computer this can run before Electron is ready, and there is no session until then.
+    await electronApp.whenReady();
     session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
       const { pathname } = new URL(request.url);
       // Like Instagram, the message is added by a script after the page has loaded.
