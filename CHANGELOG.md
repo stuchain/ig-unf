@@ -2,6 +2,12 @@
 
 The section of a version is shown in the app when that version is ready to install.
 
+## 0.10.0
+
+- **Pick again:** when you have finished a list, you can go through the people you kept or muted once more and choose who else to unfollow. Undo brings your earlier choices back.
+- People you marked **Done** after unfollowing them are gone from your lists and from the numbers straight away. You no longer have to import a new export first.
+- They also stay away when you import an export from before you unfollowed them. If you follow someone again later, the next export brings them back.
+
 ## 0.9.0
 
 - **Ask later** (`L`) is a new choice next to Keep, Unfollow and Mute, for people you're not sure about. Choose 30 or 90 days. When the time comes, the Lists screen tells you, and you can go through just those people.

@@ -118,6 +118,19 @@ describe("AppService", () => {
     await service.setUnavailable("a", false);
     expect((await find("a", await AppService.start(platform)))?.unavailableSince).toBeUndefined();
   });
+  it("starts a new round for one list, remembers it, and can undo it in one step", async () => {
+    await importLists(["a", "b", "gone", "friend"], ["friend"]);
+    for (const name of ["a", "b", "friend"]) await service.decide(name, "keep");
+    await service.decide("gone", "remove");
+    await service.setDone("gone", true);
+    const state = await service.pickAgain("notFollowingBack");
+    expect(state.undoLabel).toBe("Pick again");
+    const decisions = async (from = service) => Object.fromEntries((await from.getState()).accounts.map((a) => [a.username, a.decision]));
+    expect(await decisions(await AppService.start(platform))).toEqual({ a: undefined, b: undefined, gone: "remove", friend: "keep" });
+    expect((await service.undo()).accounts.map((a) => a.username).sort()).toEqual(["a", "b"]);
+    expect(await decisions()).toEqual({ a: "keep", b: "keep", gone: "remove", friend: "keep" });
+    await expect(service.pickAgain("everything" as never)).rejects.toThrow(/Unknown list/);
+  });
   it("puts someone off for 30 or 90 days, remembers it, and can undo it", async () => {
     await importLists(["a", "b"], ["b"]);
     expect((await service.askLater("a", 30)).undoLabel).toBe("Later @a");

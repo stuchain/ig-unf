@@ -38,6 +38,22 @@ describe("applyExport", () => {
     library = applyExport(library, data(["b"], []));
     library = applyExport(library, data(["a", "b"], []));
     expect(library.accounts.a.decision).toBeUndefined();
+    expect(library.imports[0].changes?.newFollowing).toEqual(["a"]);
+  });
+  it("keeps someone unfollowed when an export from before that is imported afterwards", () => {
+    let library = applyExport(emptyLibrary(), data(["a", "b"], []));
+    library = change(library, "a", (a) => markDone(decide(a, "remove"), true, new Date("2026-12-21T00:00:00Z")));
+    library = applyExport(library, data(["b"], [], { exportedAt: "2026-12-25T00:00:00.000Z" }));
+    library = applyExport(library, data(["a", "b"], [], { exportedAt: "2026-12-10T00:00:00.000Z" }));
+    expect(library.accounts.a).toMatchObject({ decision: "remove", done: true });
+  });
+  it("asks about someone afresh when the export shows you followed them after the unfollow", () => {
+    let library = applyExport(emptyLibrary(), data(["a", "b"], []));
+    for (const name of ["a", "b"]) library = change(library, name, (a) => markDone(decide(a, "remove"), true, new Date("2026-12-21T00:00:00Z")));
+    library = applyExport(library, data([], [], { exportedAt: "2026-12-30T00:00:00.000Z", following: [...people(["a"], "2026-12-26T00:00:00.000Z"), ...people(["b"])] }));
+    expect([library.accounts.a.decision, library.accounts.a.done]).toEqual([undefined, undefined]);
+    // The follow date is still the old one, so the unfollow never happened.
+    expect(library.accounts.b).toMatchObject({ decision: "remove", done: false });
   });
   it("handles usernames that are also names of object properties", () => {
     const library = applyExport(emptyLibrary(), data(["constructor", "tostring"], []));

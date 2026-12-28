@@ -71,6 +71,7 @@ interface Store {
   skip(): Promise<void>;
   setUnavailable(unavailable: boolean): Promise<void>;
   profileUnavailable(username: string): Promise<void>;
+  pickAgain(list: ListId): Promise<void>;
   undo(): Promise<void>;
   setBrowser(browser: BrowserType): Promise<void>;
   setTheme(theme: Theme, from: Element | null): Promise<void>;
@@ -269,15 +270,26 @@ export const useStore = create<Store>((set, get) => {
         advance();
       });
     },
+    pickAgain: (list) => run(async () => {
+      applyState(await api.pickAgain(list));
+      get().openQueue(list);
+    }),
     undo: () => run(async () => {
       if (!get().undoLabel) return;
       const wasUnavailable = (account?: Account) => Boolean(account?.unavailableSince);
       const before = get().accounts;
       set({ choosingDays: false });
       const change = await api.undo();
-      const { username } = change.account;
-      if (wasUnavailable(before[username]) && !wasUnavailable(change.account)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
-      applyChange(change);
+      const [first] = change.accounts;
+      const { username } = first;
+      if (wasUnavailable(before[username]) && !wasUnavailable(first)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
+      set((s) => ({ accounts: { ...s.accounts, ...Object.fromEntries(change.accounts.map((account) => [account.username, account])) }, undoLabel: change.undoLabel }));
+      if (change.accounts.length > 1) {
+        // Everyone has their earlier decision back, so there may be nothing left to choose here.
+        const { view, current } = get();
+        if (view === "review" && current && !isOpen(current)) advance();
+        return;
+      }
       if (get().view === "review" && get().queueNames.includes(username) && get().current !== username) { moveTo(username); bringBack(username); }
     }),
 

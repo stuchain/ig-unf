@@ -11,6 +11,7 @@ import { DecisionDot, Dot } from "./Dots";
 import { InstagramPane } from "./InstagramPane";
 import { Messages } from "./Messages";
 import { Name, Rolling } from "./Name";
+import { NextRoundButton, useNextRound } from "./NextRound";
 import { Button, formatDate, inputClass, selectClass } from "./ui";
 
 export const decisionLabel = (account: Account) =>
@@ -286,13 +287,20 @@ function Celebration() {
 function Finished() {
   const { queue, accounts, openQueue, show } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
+  const isList = queue !== "todo" && queue !== "suggested" && queue !== "askAgain" && queue !== "unavailable";
+  const round = useNextRound(isList ? queue : undefined);
+  const offerRound = (isList || queue === "todo") && round.left + round.again > 0;
   return <div className="relative grid flex-1 place-items-center p-8 text-center">
     <Messages className="bottom-6" />
     <div className="space-y-7">
       <Celebration />
       <h2 style={inTurn(2)} className="rise mx-auto max-w-2xl text-5xl font-semibold leading-none tracking-tighter">{queue === "todo" ? "Nothing left to do on Instagram" : queue === "unavailable" ? "No unavailable profiles left" : "Everyone in this list is handled"}</h2>
-      <div style={inTurn(4)} className="rise flex justify-center gap-2">
+      {offerRound && !round.left ? <p style={inTurn(3)} className="rise mx-auto max-w-xl text-balance text-soft">
+        Changed your mind about someone? Pick again{isList ? "" : ` from “${round.title}”`} to go through the {round.again === 1 ? "one person" : `${round.again.toLocaleString()} people`} you kept or muted. The people you unfollowed stay out.
+      </p> : null}
+      <div style={inTurn(4)} className="rise flex flex-wrap justify-center gap-2">
         {queue !== "todo" && todo ? <Button look="primary" onClick={() => openQueue("todo")}>Go through the {todo} to do on Instagram</Button> : null}
+        {offerRound ? <NextRoundButton round={round} short look={todo ? "secondary" : "primary"} /> : null}
         <Button onClick={() => show("lists")}>Back to lists</Button>
       </div>
     </div>

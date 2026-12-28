@@ -31,7 +31,7 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
 
   for (const username of new Set([...Object.keys(library.accounts), ...following.keys(), ...followers.keys(), ...pending.keys()])) {
     const before = findAccount(library, username);
-    const account: Account = {
+    let account: Account = {
       ...before,
       username,
       following: following.has(username),
@@ -46,6 +46,9 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
     const wasOpen = Boolean(before && isConnected(before));
     const isOpen = isConnected(account);
 
+    const last = library.imports[0]?.exportedAt;
+    const isNewest = !last || !data.exportedAt || Date.parse(data.exportedAt) >= Date.parse(last);
+
     // The question was if they would follow you back. It is answered, or no longer there.
     if (account.follower || !(account.following || account.pending)) delete account.askAgainAt;
 
@@ -55,13 +58,9 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
         account.doneAt = now.toISOString();
         changes.completed.push(username);
       } else if (isOpen && account.done) {
-        if (!isFirst && !wasOpen) {
+        if ((!isFirst && !wasOpen && isNewest) || isConnectedAgain(account, before)) {
           // One of you followed the other again after the removal, so the old decision no longer applies.
-          delete account.decision;
-          delete account.decidedAt;
-          delete account.removeFollower;
-          delete account.done;
-          delete account.doneAt;
+          account = clearDecision(account);
         } else if (!isOlderThanAction(data.exportedAt, account.doneAt)) {
           // Marked done, but a later export still lists it.
           account.done = false;
@@ -87,6 +86,15 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
     changes: isFirst ? undefined : changes
   };
   return { ...library, accounts, imports: [record, ...library.imports] };
+}
+
+/** The export has a newer date for the connection than the removal, so it was made again. */
+function isConnectedAgain(account: Account, before?: Account): boolean {
+  const { doneAt } = account;
+  const isNew = (date?: string, was?: string) => Boolean(doneAt && date && date !== was && Date.parse(date) > Date.parse(doneAt));
+  return (account.following && isNew(account.followedAt, before?.followedAt))
+    || (account.pending && isNew(account.requestedAt, before?.requestedAt))
+    || Boolean(account.removeFollower && account.follower && isNew(account.followerSince, before?.followerSince));
 }
 
 /** Export times are only accurate to about a day, so an action in the last day may be missing from the export. */
@@ -128,10 +136,15 @@ export function decide(account: Account, decision: Decision, removeFollower = fa
   return { ...rest, decision, decidedAt: now.toISOString(), ...(removeFollower ? { removeFollower } : {}) };
 }
 
+/** Makes someone undecided again. */
+export function clearDecision(account: Account): Account {
+  const { decision: _decision, decidedAt: _decidedAt, done: _done, doneAt: _doneAt, removeFollower: _removeFollower, askAgainAt: _askAgainAt, ...rest } = account;
+  return rest;
+}
+
 /** Leaves someone undecided until the start of a later day. */
 export function askLater(account: Account, days: LaterDays, now = new Date()): Account {
-  const { decision: _decision, decidedAt: _decidedAt, done: _done, doneAt: _doneAt, removeFollower: _removeFollower, ...rest } = account;
-  return { ...rest, askAgainAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toISOString() };
+  return { ...clearDecision(account), askAgainAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toISOString() };
 }
 
 export function markDone(account: Account, done: boolean, now = new Date()): Account {

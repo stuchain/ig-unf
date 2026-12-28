@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
 import { importHistory } from "../shared/history";
-import { applyExport, askLater, decide, exportWarnings, findAccount, markDone } from "../shared/library";
-import { isWaiting, openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, LaterDays, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
+import { applyExport, askLater, clearDecision, decide, exportWarnings, findAccount, markDone } from "../shared/library";
+import { accountsToPickAgain, isWaiting, LISTS, openSuggestions, type ListId } from "../shared/lists";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, LaterDays, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UndoChange, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -45,7 +45,7 @@ const MAX_UNDO = 100;
 export class AppService implements Api {
   private readonly store: LibraryStore;
   private readonly downloads: DownloadFinder;
-  private readonly undoStack: { before: Account; label: string }[] = [];
+  private readonly undoStack: { before: Account[]; label: string }[] = [];
   private saving: Promise<unknown> = Promise.resolve();
   private unsaved = 0;
   private pendingExport?: { id: string; data: ExportData };
@@ -140,16 +140,25 @@ export class AppService implements Api {
       `${unavailable ? "Not available" : "Available"} @${username}`);
   }
 
-  async undo(): Promise<AccountChange> {
+  async pickAgain(list: ListId): Promise<AppState> {
+    if (!LISTS.some(({ id }) => id === list)) throw new Error("Unknown list.");
+    await this.commit((library) => {
+      const people = accountsToPickAgain(list, Object.values(library.accounts), library.imports[0]);
+      return people.length ? withAccounts(library, people.map(clearDecision)) : library;
+    }, (previous) => this.rememberUndo(accountsToPickAgain(list, Object.values(previous.accounts), previous.imports[0]), "Pick again"));
+    return this.getState();
+  }
+
+  async undo(): Promise<UndoChange> {
     const last = this.undoStack.pop();
     if (!last) throw new Error("There is nothing to undo.");
     try {
-      await this.commit((library) => withAccount(library, last.before));
+      await this.commit((library) => withAccounts(library, last.before));
     } catch (error) {
       this.undoStack.push(last);
       throw error;
     }
-    return { account: last.before, undoLabel: this.undoLabel };
+    return { accounts: last.before, undoLabel: this.undoLabel };
   }
 
   // Browser and settings
@@ -315,12 +324,14 @@ export class AppService implements Api {
     await this.commit((library) => {
       const before = this.account(username);
       const after = change(before);
-      return after === before ? library : withAccount(library, after);
-    }, (previous) => {
-      this.undoStack.push({ before: previous.accounts[username], label });
-      if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
-    });
+      return after === before ? library : withAccounts(library, [after]);
+    }, (previous) => this.rememberUndo([previous.accounts[username]], label));
     return { account: this.account(username), undoLabel: this.undoLabel };
+  }
+
+  private rememberUndo(before: Account[], label: string): void {
+    this.undoStack.push({ before, label });
+    if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
   }
 
   /**
@@ -361,8 +372,8 @@ function applyDecisions(library: Library, rows: WorkbookRow[]): Library {
   return { ...library, accounts };
 }
 
-function withAccount(library: Library, account: Account): Library {
-  return { ...library, accounts: { ...library.accounts, [account.username]: account } };
+function withAccounts(library: Library, changed: Account[]): Library {
+  return { ...library, accounts: { ...library.accounts, ...Object.fromEntries(changed.map((account) => [account.username, account])) } };
 }
 
 function text(value: unknown): string {

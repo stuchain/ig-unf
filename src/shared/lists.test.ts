@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountsInList, accountsToAskAgain, accountsToDo, filterAccounts, nextAccount, openSuggestions, sortAccounts } from "./lists";
+import { accountsInList, accountsToAskAgain, accountsToPickAgain, accountsToDo, filterAccounts, followingNow, LISTS, nextAccount, openSuggestions, sortAccounts } from "./lists";
 import type { Account, ImportRecord } from "./types";
 
 const account = (username: string, values: Partial<Account> = {}): Account => ({ username, following: true, follower: false, pending: false, ...values });
@@ -20,6 +20,20 @@ describe("lists", () => {
     expect(names(accountsInList("unavailable", people))).toEqual(["__deleted__xyz", "b"]);
     expect(names(accountsInList("notFollowingBack", people))).toEqual(["a"]);
     expect(accountsToDo(people)).toEqual([]);
+  });
+  it("leaves out everyone you have unfollowed, without waiting for a new export", () => {
+    const gone: Partial<Account> = { decision: "remove", done: true };
+    const people = [account("open", { decision: "remove" }), account("gone", gone), account("friend", { ...gone, follower: true }), account("asked", { ...gone, following: false, pending: true }),
+      account("closed", { ...gone, unavailableSince: "2026-01-01" }), account("muted", { decision: "mute", done: true })];
+    const last = { changes: { lostFollowers: ["gone", "open"] } } as unknown as ImportRecord;
+    expect(LISTS.map(({ id }) => names(accountsInList(id, people, last)))).toEqual([["open", "muted"], ["open"], [], [], ["open", "muted"], []]);
+    expect(names(people.filter(followingNow))).toEqual(["open", "muted"]);
+  });
+  it("picks again from the people you kept or muted, not from what is still to do or put off", () => {
+    const people = [account("kept", { decision: "keep" }), account("muted", { decision: "mute", done: true }), account("toMute", { decision: "mute" }), account("toUnfollow", { decision: "remove" }),
+      account("gone", { decision: "remove", done: true }), account("later", { askAgainAt: "2099-01-01T00:00:00.000Z" }), account("new"), account("friend", { decision: "keep", follower: true })];
+    expect(names(accountsToPickAgain("notFollowingBack", people))).toEqual(["kept", "muted"]);
+    expect(accountsToPickAgain("unavailable", [account("x", { decision: "keep", unavailableSince: "2026-01-01" })])).toEqual([]);
   });
   it("lists only unfinished actions as to do", () => {
     expect(names(accountsToDo([account("a", { decision: "remove" }), account("b", { decision: "mute", done: true }), account("c", { decision: "keep" }), account("d", { decision: "remove", following: false })]))).toEqual(["a"]);
