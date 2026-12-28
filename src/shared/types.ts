@@ -1,4 +1,6 @@
 export type Decision = "keep" | "remove" | "mute";
+/** For how many days you can put a decision off. */
+export type LaterDays = 30 | 90;
 /** Whether Instagram shows a profile that certainly exists. "unknown" when that could not be seen. */
 export type ProfileCheck = "shown" | "notShown" | "unknown";
 export type Theme = "system" | "light" | "dark";
@@ -23,6 +25,8 @@ export interface Account {
   decidedAt?: string;
   /** With the decision "remove": also remove them from your own followers. */
   removeFollower?: boolean;
+  /** You put the decision off until this day. Kept once the day has come, until you decide or it no longer applies. */
+  askAgainAt?: string;
   /** The decided action was carried out on Instagram. */
   done?: boolean;
   doneAt?: string;
@@ -141,7 +145,7 @@ export interface WorkbookPreview {
   sample: { username: string; decision?: Decision; done: boolean }[];
   accounts: number;
   decisions: number;
-  /** Accounts that already have a decision in the app; those are kept. */
+  /** Accounts you already decided on or put off in the app; that is kept. */
   alreadyDecided: number;
   warnings: string[];
 }

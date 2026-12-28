@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 const STYLES = {
   primary: "bg-ink text-paper hover:bg-ink/80",
@@ -7,7 +7,7 @@ const STYLES = {
 };
 
 /** A shortcut is shown on the button and lets the keyboard press it on screen. */
-export function Button({ look = "secondary", shortcut, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof STYLES; shortcut?: string }) {
+export function Button({ look = "secondary", shortcut, className = "", children, ...props }: ComponentProps<"button"> & { look?: keyof typeof STYLES; shortcut?: string }) {
   // Saving takes a few milliseconds, so the disabled look waits a little. Otherwise every decision would flicker.
   return <button type="button" {...props} data-shortcut={shortcut}
     className={`button inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold disabled:pointer-events-none disabled:opacity-40 disabled:delay-200 ${STYLES[look]} ${className}`}>

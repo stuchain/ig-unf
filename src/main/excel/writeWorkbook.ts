@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { profileUrl } from "../../shared/instagram";
-import { sortAccounts } from "../../shared/lists";
+import { localDay, sortAccounts } from "../../shared/lists";
 import type { Account, Decision } from "../../shared/types";
 
 const FILL: Record<Decision, string> = { keep: "FFC6EFCE", remove: "FFFFC7CE", mute: "FFFFEB9C" };
@@ -15,6 +15,7 @@ export async function writeWorkbook(filePath: string, accounts: Account[]): Prom
     { header: "Link", key: "link", width: 48 },
     { header: "Decision", key: "decision", width: 12 },
     { header: "Done", key: "done", width: 8 },
+    { header: "Ask again on", key: "askAgain", width: 14, style: { numFmt: "yyyy-mm-dd" } },
     { header: "You follow", key: "following", width: 12 },
     { header: "Follows you", key: "follower", width: 12 },
     { header: "Pending request", key: "pending", width: 16 },
@@ -28,6 +29,8 @@ export async function writeWorkbook(filePath: string, accounts: Account[]): Prom
       link: { text: profileUrl(account.username), hyperlink: profileUrl(account.username) },
       decision: account.decision ?? "",
       done: account.decision ? yesNo(account.done) : "",
+      // Excel dates have no time zone, so this is the day as you see it in the app.
+      askAgain: account.askAgainAt ? new Date(localDay(account.askAgainAt)) : null,
       following: yesNo(account.following),
       follower: yesNo(account.follower),
       pending: yesNo(account.pending),

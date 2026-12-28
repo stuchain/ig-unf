@@ -1,3 +1,4 @@
+import { localDay } from "./lists";
 import type { HistoryChanges, HistoryEntry, Library } from "./types";
 
 /**
@@ -14,7 +15,7 @@ export function importHistory(library: Pick<Library, "accounts" | "imports">): H
 
   for (const { exportedAt, importedAt, owner: exportOwner, changes } of library.imports) {
     const date = exportedAt ?? importedAt;
-    const day = date.slice(0, 10);
+    const day = localDay(date);
     // The imports are newest first, so the last one of a day wins: it is often a second try after an incomplete export.
     if (!days.has(day) && (!owner || !exportOwner || exportOwner === owner)) days.set(day, { date, followers, following });
     if (!changes) break;

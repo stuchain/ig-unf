@@ -29,6 +29,13 @@ describe("importHistory", () => {
     library = add(library, "02-10", "", "a b d");
     expect(short(library)).toEqual([["01-10", 0, 3, undefined], ["02-10", 0, 3, "+d -c + -"]]);
   });
+  it("goes by the days of this computer, like the dates on screen", () => {
+    const at = (library: Library, hour: number, followers: string) =>
+      add(library, "02-10", "", followers, { exportedAt: new Date(2026, 1, 10, hour).toISOString() });
+    // Early and late on one day here can be two days in Greenwich, whichever side of it you live on.
+    const library = at(at(at(add(emptyLibrary(), "01-10", "", "a"), 0, "a b"), 12, "a b c"), 23, "a b c d");
+    expect(importHistory(library).map(({ followers }) => followers)).toEqual([1, 4]);
+  });
   it("leaves out exports of another account", () => {
     let library = add(emptyLibrary(), "01-10", "", "a b", { owner: "me" });
     library = add(library, "02-10", "", "x y z", { owner: "other" });

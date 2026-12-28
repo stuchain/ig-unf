@@ -42,7 +42,7 @@ function Entry({ entry }: { entry: HistoryEntry }) {
   const groups = changes ? changeGroups(changes).filter(({ names }) => names.length) : [];
   const line = <>
     <span className="w-32 shrink-0 font-semibold">{formatDate(entry.date)}</span>
-    <span className="min-w-0 flex-1 basis-56">{changes ? summary(changes) : "Your first export"}</span>
+    <span className="min-w-0 flex-1 basis-56">{changes ? summary(changes) : "Start of your history"}</span>
     <span className="shrink-0 text-soft tabular-nums">{entry.followers.toLocaleString()} followers, {entry.following.toLocaleString()} following</span>
   </>;
   const row = "flex flex-wrap items-center gap-x-6 gap-y-1 text-sm";

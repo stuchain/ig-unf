@@ -4,7 +4,7 @@ import type { Account, ImportRecord, Suggestion } from "./types";
 
 export type ListId = "notFollowingBack" | "stoppedFollowingYou" | "pending" | "mutual" | "following" | "unavailable";
 export type SortOrder = "oldest" | "newest" | "name";
-export type DecisionFilter = "all" | "undecided" | "keep" | "remove" | "mute";
+export type DecisionFilter = "all" | "undecided" | "keep" | "remove" | "mute" | "later";
 
 export interface ListInfo {
   id: ListId;
@@ -41,16 +41,37 @@ export function accountsInList(id: ListId, everyone: Account[], lastImport?: Imp
   }
 }
 
+/** You put this one off, and the day to decide has not come yet. */
+export function isWaiting(account: Account, now = new Date()): boolean {
+  return !account.decision && account.askAgainAt !== undefined && Date.parse(account.askAgainAt) > now.getTime();
+}
+
+/** The day on this computer's calendar, as 2027-01-31. */
+export function localDay(iso: string): string {
+  const date = new Date(iso);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
+/** Still to be decided on, now. */
+export function isUndecided(account: Account, now = new Date()): boolean {
+  return !account.decision && !isWaiting(account, now);
+}
+
+/** People you put off whose day has come, and who don't follow you according to your last import. */
+export function accountsToAskAgain(accounts: Account[], now = new Date()): Account[] {
+  return accounts.filter((a) => a.askAgainAt && isUndecided(a, now) && (a.following || a.pending) && !a.follower && !isUnavailable(a));
+}
+
 /** Decisions that still need you to do something on Instagram. */
 export function accountsToDo(accounts: Account[]): Account[] {
   return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && isConnected(a) && !isUnavailable(a));
 }
 
 /** Suggestions still worth showing: for accounts in your lists that you have not decided on yourself. */
-export function openSuggestions(suggestions: Suggestion[], accounts: Record<string, Account>): Suggestion[] {
+export function openSuggestions(suggestions: Suggestion[], accounts: Record<string, Account>, now = new Date()): Suggestion[] {
   return suggestions.filter(({ username, decision }) => {
     const account = Object.hasOwn(accounts, username) ? accounts[username] : undefined;
-    return account && (account.following || account.pending) && !account.decision && !isUnavailable(account)
+    return account && (account.following || account.pending) && isUndecided(account, now) && !isUnavailable(account)
       && !(account.pending && decision === "mute");
   });
 }
@@ -67,10 +88,10 @@ export function sortAccounts(accounts: Account[], order: SortOrder): Account[] {
   });
 }
 
-export function filterAccounts(accounts: Account[], query: string, filter: DecisionFilter): Account[] {
+export function filterAccounts(accounts: Account[], query: string, filter: DecisionFilter, now = new Date()): Account[] {
   const needle = query.trim().replace(/^@/, "").toLowerCase();
-  return accounts.filter((a) =>
-    a.username.includes(needle) && (filter === "all" || (filter === "undecided" ? !a.decision : a.decision === filter)));
+  const fits = (a: Account) => (filter === "all" || (filter === "undecided" ? isUndecided(a, now) : filter === "later" ? isWaiting(a, now) : a.decision === filter));
+  return accounts.filter((a) => a.username.includes(needle) && fits(a));
 }
 
 /**

@@ -2,8 +2,11 @@
 
 The section of a version is shown in the app when that version is ready to install.
 
-## 0.10.0
+## 0.9.0
 
+- **Ask later** (`L`) is a new choice next to Keep, Unfollow and Mute, for people you're not sure about. Choose 30 or 90 days. When the time comes, the Lists screen tells you, and you can go through just those people.
+- People who follow you by then are not brought up again. The app knows this from your last import, so import a new export first.
+- The list of people can show everyone you put off, and the Excel file has a column with the date.
 - **History**, at the top next to the to-do list, shows how many people follow you and how many you follow at each export you imported.
 - Below the charts is every export with who joined and who left. Click one to see the names. The exports you imported earlier are already there.
 - The app now remembers all your imports, not only the last 20.

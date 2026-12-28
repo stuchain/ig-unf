@@ -80,3 +80,13 @@ it("reads back its own export", async () => {
   expect(names(content)).toEqual(["a", "b"]);
   expect(content.rows[1]).toMatchObject({ decision: "remove", done: true });
 });
+
+it("writes when to ask again, and does not read it back as a decision", async () => {
+  const file = path.join(dir, "out.xlsx");
+  await writeWorkbook(file, [{ username: "a", following: true, follower: false, pending: false, askAgainAt: new Date(2027, 0, 27).toISOString() }]);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const [headers, row] = [1, 2].map((n) => wb.worksheets[0].getRow(n).values as unknown[]);
+  expect(row[headers.indexOf("Ask again on")]).toEqual(new Date("2027-01-27"));
+  expect((await readDecisions(file)).rows).toEqual([{ username: "a", decision: undefined, done: false, note: undefined }]);
+});

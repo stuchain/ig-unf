@@ -1,4 +1,4 @@
-import type { Account, Decision, ExportData, ExportEntry, ImportChanges, ImportRecord, Library } from "./types";
+import type { Account, Decision, ExportData, ExportEntry, ImportChanges, ImportRecord, LaterDays, Library } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -45,6 +45,9 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
     };
     const wasOpen = Boolean(before && isConnected(before));
     const isOpen = isConnected(account);
+
+    // The question was if they would follow you back. It is answered, or no longer there.
+    if (account.follower || !(account.following || account.pending)) delete account.askAgainAt;
 
     if (account.decision === "remove") {
       if (!isOpen && wasOpen && !account.done) {
@@ -121,8 +124,14 @@ export function exportWarnings(library: Library, data: ExportData): string[] {
 export function decide(account: Account, decision: Decision, removeFollower = false, now = new Date()): Account {
   // Repeating a decision keeps its completion; a different one has to be carried out again.
   if (account.decision === decision && Boolean(account.removeFollower) === removeFollower) return account;
-  const { done: _done, doneAt: _doneAt, removeFollower: _removeFollower, ...rest } = account;
+  const { done: _done, doneAt: _doneAt, removeFollower: _removeFollower, askAgainAt: _askAgainAt, ...rest } = account;
   return { ...rest, decision, decidedAt: now.toISOString(), ...(removeFollower ? { removeFollower } : {}) };
+}
+
+/** Leaves someone undecided until the start of a later day. */
+export function askLater(account: Account, days: LaterDays, now = new Date()): Account {
+  const { decision: _decision, decidedAt: _decidedAt, done: _done, doneAt: _doneAt, removeFollower: _removeFollower, ...rest } = account;
+  return { ...rest, askAgainAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toISOString() };
 }
 
 export function markDone(account: Account, done: boolean, now = new Date()): Account {
