@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, MotionLevel, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, HistoryEntry, ImportRecord, MotionLevel, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 import { bringBack, letGo, takePicture } from "../genie";
 import { spreadFrom } from "../motion";
@@ -11,7 +11,7 @@ export type Queue = ListId | "todo" | "suggested";
 const UNAVAILABLE_BEFORE_CHECK = 3;
 const COLOURS_MS = 60;
 
-export type View = "lists" | "getExport" | "review";
+export type View = "lists" | "getExport" | "history" | "review";
 
 interface Store {
   ready: boolean;
@@ -21,6 +21,7 @@ interface Store {
 
   accounts: Record<string, Account>;
   lastImport?: ImportRecord;
+  history: HistoryEntry[];
   browser: BrowserType;
   theme: Theme;
   motion: MotionLevel;
@@ -53,7 +54,7 @@ interface Store {
   workbookPreview: WorkbookPreview | null;
 
   load(): Promise<void>;
-  show(view: "lists" | "getExport"): void;
+  show(view: Exclude<View, "review">): void;
   dismissMessage(): void;
   openQueue(queue: Queue): void;
   setSort(sort: SortOrder): void;
@@ -108,7 +109,7 @@ export const useStore = create<Store>((set, get) => {
   const applyMotion = (motion: MotionLevel) => { document.documentElement.dataset.motion = motion; set({ motion }); };
   const applyState = (state: AppState) => set({
     accounts: Object.fromEntries(state.accounts.map((account) => [account.username, account])),
-    lastImport: state.lastImport, browser: state.settings.browser, theme: state.settings.theme ?? "system", lastList: state.settings.lastList,
+    lastImport: state.lastImport, history: state.history, browser: state.settings.browser, theme: state.settings.theme ?? "system", lastList: state.settings.lastList,
     undoLabel: state.undoLabel, earlierWorkbook: state.earlierWorkbook
   });
   const applyChange = ({ account, undoLabel }: AccountChange) =>
@@ -137,7 +138,7 @@ export const useStore = create<Store>((set, get) => {
   };
 
   return {
-    ready: false, busy: false, accounts: {}, browser: "embedded", theme: "system", motion: "medium", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
+    ready: false, busy: false, accounts: {}, history: [], browser: "embedded", theme: "system", motion: "medium", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
     current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => {

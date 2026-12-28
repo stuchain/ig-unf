@@ -1,4 +1,5 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
+import { changeGroups } from "../../shared/history";
 import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
 import { inTurn, useCountUp } from "../motion";
 import type { Theme } from "../../shared/types";
@@ -110,16 +111,10 @@ function CountUp({ value }: { value: number }) {
 function Changes() {
   const changes = useStore((s) => s.lastImport?.changes);
   if (!changes) return null;
-  const groups = [
-    { title: "New followers", names: changes.newFollowers },
-    { title: "No longer follow you", names: changes.lostFollowers },
-    { title: "You started following", names: changes.newFollowing },
-    { title: "You no longer follow", names: changes.noLongerFollowing }
-  ];
   return <section>
     <h2 className="mb-1 text-xl font-semibold tracking-tight">Since your previous export</h2>
     <p className="mb-3 text-sm text-soft">Someone who changed their username shows up as one person gone and one new.</p>
-    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
+    <div className="grid gap-3 sm:grid-cols-2">{changeGroups(changes).map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
       <summary className="cursor-pointer text-sm font-semibold">{title} ({names.length})</summary>
       <ul className="mt-2 max-h-48 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-all py-0.5">@{name}</li>)}</ul>
     </details>)}</div>

@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
+import { importHistory } from "../shared/history";
 import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
 import { openSuggestions } from "../shared/lists";
 import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
@@ -63,7 +64,7 @@ export class AppService implements Api {
   async getState(): Promise<AppState> {
     const { accounts, imports, settings } = this.library;
     return {
-      accounts: Object.values(accounts), lastImport: imports[0], settings, undoLabel: this.undoLabel,
+      accounts: Object.values(accounts), lastImport: imports[0], history: importHistory(this.library), settings, undoLabel: this.undoLabel,
       earlierWorkbook: await this.earlierWorkbookPath()
     };
   }

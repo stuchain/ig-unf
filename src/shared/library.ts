@@ -1,7 +1,6 @@
 import type { Account, Decision, ExportData, ExportEntry, ImportChanges, ImportRecord, Library } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
-const KEPT_IMPORTS = 20;
 
 export function emptyLibrary(): Library {
   return { version: 1, accounts: {}, imports: [], settings: { browser: "embedded" }, dismissedDownloads: [] };
@@ -84,7 +83,7 @@ export function applyExport(library: Library, data: ExportData, now = new Date()
     counts: { following: following.size, followers: followers.size, pending: pending.size },
     changes: isFirst ? undefined : changes
   };
-  return { ...library, accounts, imports: [record, ...library.imports].slice(0, KEPT_IMPORTS) };
+  return { ...library, accounts, imports: [record, ...library.imports] };
 }
 
 /** Export times are only accurate to about a day, so an action in the last day may be missing from the export. */

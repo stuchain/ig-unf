@@ -60,6 +60,17 @@ export interface ImportChanges {
   completed: string[];
 }
 
+export type HistoryChanges = Omit<ImportChanges, "completed">;
+
+/** Your lists at the time of one import. */
+export interface HistoryEntry {
+  date: string;
+  followers: number;
+  following: number;
+  /** Compared with the entry before it. Undefined for the first one. */
+  changes?: HistoryChanges;
+}
+
 export interface ImportRecord {
   fileName: string;
   owner?: string;
@@ -93,6 +104,8 @@ export interface Library {
 export interface AppState {
   accounts: Account[];
   lastImport?: ImportRecord;
+  /** Oldest first. */
+  history: HistoryEntry[];
   settings: Settings;
   undoLabel?: string;
   /** Workbook used by the Excel-based version of the app, if one is remembered. */

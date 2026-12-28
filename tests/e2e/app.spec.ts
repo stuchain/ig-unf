@@ -164,6 +164,37 @@ test("stops moving past profiles when Instagram shows none at all", async () => 
   await expect(page.getByText("Instagram lists this account as deleted.")).toBeVisible();
 });
 
+test("shows how your lists changed over your exports, and who came and went", async () => {
+  const add = (day: string, followers: string[]) => writeExportZip(path.join(dir, "downloads", `instagram-me-2026-${day}-a.zip`),
+    { following: ["ann", "bob"], followers, pending: [] }, new Date(`2026-${day}T12:00:00Z`));
+  await add("10-10", ["bob", "cat"]);
+  await open();
+  const tab = page.getByRole("button", { name: "History", exact: true });
+  await expect(tab).toBeDisabled();
+  await importOffered();
+  await tab.click();
+  await expect(page.getByText("This is your first export.")).toBeVisible();
+  await add("11-10", ["bob", "dan", "eve"]);
+  await importOffered();
+  await expect(page.getByRole("status")).toContainText("Your lists are up to date");
+  await add("12-10", ["bob", "dan", "eve"]);
+  await importOffered();
+  await tab.click();
+
+  await expect(page.getByRole("img", { name: /^Followers: 2 on .*, 3 on / })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^You follow: 2 on .*, 2 on / })).toBeVisible();
+  await expect(page.getByText(/^1 more since/)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: /followers, \d+ following/ })).toHaveText([/Nothing changed/, /2 joined, 1 left/, /Your first export/]);
+  await page.getByText("2 joined, 1 left").click();
+  await expect(page.getByText("New followers (2)")).toBeVisible();
+  await expect(page.getByText("@cat")).toBeVisible();
+  // Pointing at the chart shows the numbers of that export in both charts.
+  await page.mouse.move(0, 0);
+  const box = (await page.getByRole("img", { name: /^Followers/ }).boundingBox())!;
+  await page.mouse.move(box.x + 30, box.y + 80);
+  await expect(page.getByRole("figure").filter({ hasText: "Followers" })).toContainText(/^Followers2/);
+});
+
 test("shows problems on the first screen", async () => {
   await open();
   const bad = path.join(dir, "bad.zip");

@@ -5,6 +5,7 @@ import type { BrowserType } from "../shared/types";
 import { bridge } from "./api";
 import { GetExportView } from "./components/GetExportView";
 import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportDialogs";
+import { HistoryView } from "./components/HistoryView";
 import { ListsView } from "./components/ListsView";
 import { Messages } from "./components/Messages";
 import { ReviewView } from "./components/ReviewView";
@@ -46,7 +47,7 @@ export function App() {
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />
     {ready ? <main className="relative flex min-h-0 flex-1 flex-col">
-      {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
+      {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : view === "history" ? <><OfferStrip /><HistoryView /></> : <ListsView />}
       {view === "review" ? null : <Messages className="bottom-6" />}
     </main> : <Messages className="bottom-6" />}
     <ExportPreviewDialog />
@@ -56,15 +57,18 @@ export function App() {
 }
 
 function Header() {
-  const { view, queue, accounts, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
+  const { view, queue, accounts, history, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
   const tab = (active: boolean) => (active ? "" : "text-soft hover:text-ink");
   const inTodo = view === "review" && queue === "todo";
+  const inHistory = view === "history";
+  const inLists = !inTodo && !inHistory;
   return <header className="flex flex-wrap items-center gap-2 px-6 py-2.5">
     <Logo className="mr-2" />
     <nav className="flex gap-1">
-      <Button look="quiet" className={tab(!inTodo)} aria-current={inTodo ? undefined : "page"} onClick={() => show("lists")}>Lists</Button>
+      <Button look="quiet" className={tab(inLists)} aria-current={inLists ? "page" : undefined} onClick={() => show("lists")}>Lists</Button>
       <Button look="quiet" className={tab(inTodo)} aria-current={inTodo ? "page" : undefined} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
+      <Button look="quiet" className={tab(inHistory)} aria-current={inHistory ? "page" : undefined} disabled={!history.length} onClick={() => show("history")}>History</Button>
     </nav>
     <div className="ml-auto flex items-center gap-3">
       <UpdateStatus />

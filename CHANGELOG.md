@@ -2,6 +2,12 @@
 
 The section of a version is shown in the app when that version is ready to install.
 
+## 0.10.0
+
+- **History**, at the top next to the to-do list, shows how many people follow you and how many you follow at each export you imported.
+- Below the charts is every export with who joined and who left. Click one to see the names. The exports you imported earlier are already there.
+- The app now remembers all your imports, not only the last 20.
+
 ## 0.8.0
 
 - Dark mode. The app follows your computer. To choose Light or Dark yourself, use **Appearance** at the bottom of the Lists screen.

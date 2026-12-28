@@ -41,7 +41,7 @@ On a Mac, drag the app to Applications first. After that it updates itself.
   <img src="docs/todo-light.gif" alt="Working through the to-do list">
 </picture>
 
-Import a new export whenever you like. Your decisions stay, and you see who stopped following you since the last one.
+Import a new export whenever you like. Your decisions stay, and **History** shows who joined and who left each time.
 
 The app has a light and a dark look and follows your computer. You can change that, and how much things move, at the bottom of the Lists screen.
 

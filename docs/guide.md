@@ -20,6 +20,8 @@ Download the file for your computer from the [latest release](https://github.com
 
 Next time, import a new export. Decisions are kept, changes since the last export are listed, and unfollows you have finished are ticked off.
 
+**History** shows your followers and the people you follow over time, one point for each export. Click an export below the charts to see who joined and who left. Point at a chart to see the numbers of that day. If you import two exports made on the same day, only the last one counts. Only imports are recorded, so someone who came and went between two exports doesn't show up.
+
 | Key | Action |
 |-----|--------|
 | `K` or `1` | Keep |
