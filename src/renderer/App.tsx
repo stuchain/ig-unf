@@ -63,16 +63,17 @@ function Header() {
   const inTodo = view === "review" && queue === "todo";
   const inHistory = view === "history";
   const inLists = !inTodo && !inHistory;
-  return <header className="flex flex-wrap items-center gap-2 px-6 py-2.5">
+  return <header className="flex items-center gap-2 px-6 py-2.5">
     <Logo className="mr-2" />
-    <nav className="flex gap-1">
+    <nav className="flex shrink-0 gap-1">
       <Button look="quiet" className={tab(inLists)} aria-current={inLists ? "page" : undefined} onClick={() => show("lists")}>Lists</Button>
       <Button look="quiet" className={tab(inTodo)} aria-current={inTodo ? "page" : undefined} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
       <Button look="quiet" className={tab(inHistory)} aria-current={inHistory ? "page" : undefined} disabled={!history.length} onClick={() => show("history")}>History</Button>
     </nav>
-    <div className="ml-auto flex items-center gap-3">
+    {/* Undo gives way when it gets tight, so the bar stays one row and the profile below it stays put. */}
+    <div className="ml-auto flex min-w-0 items-center gap-3 whitespace-nowrap [&>*]:shrink-0">
       <UpdateStatus />
-      <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title={`${undoLabel ? `Undo: ${undoLabel}. ` : ""}${UNDO_KEYS}. Only changes the app, not Instagram.`}><Undo2 size={16} /><span className="max-w-44 truncate xl:max-w-80">{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</span></Button>
+      <Button look="quiet" className="min-w-0 !shrink" disabled={!undoLabel || busy} onClick={() => void undo()} title={`${undoLabel ? `Undo: ${undoLabel}. ` : ""}${UNDO_KEYS}. Only changes the app, not Instagram.`}><Undo2 size={16} /><span className="max-w-44 truncate xl:max-w-80">{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</span></Button>
       <label className="flex items-center gap-2 text-sm text-soft"><span className="sr-only xl:not-sr-only">Open profiles in</span>
         <select title="Open profiles in" value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-ink`}>
           <option value="embedded">This window</option><option value="default">Default browser</option><option value="chrome">Chrome</option>
