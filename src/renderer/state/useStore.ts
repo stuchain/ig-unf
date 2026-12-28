@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import { accountsInList, accountsToDo, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, MotionLevel, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
+import { accountsInList, accountsToAskAgain, accountsToDo, isUndecided, isUnavailable, LISTS, nextAccount, openSuggestions, sortAccounts, type ListId, type SortOrder } from "../../shared/lists";
+import type { Account, AccountChange, AppState, BrowserType, Decision, DownloadOffer, ExportPreview, ImportRecord, LaterDays, MotionLevel, Suggestion, Theme, UpdateState, WorkbookPreview } from "../../shared/types";
 import { api } from "../api";
 import { bringBack, letGo, takePicture } from "../genie";
 import { spreadFrom } from "../motion";
 
-/** What the review screen walks through: one of your lists, or the decisions still to carry out. */
-export type Queue = ListId | "todo" | "suggested";
+/** What the review screen walks through: one of your lists, the decisions still to carry out, or people you put off until now. */
+export type Queue = ListId | "todo" | "suggested" | "askAgain";
 /** After this many unavailable profiles in a row, the app checks that Instagram isn't limiting you before it goes on. */
 const UNAVAILABLE_BEFORE_CHECK = 3;
 const COLOURS_MS = 60;
@@ -37,6 +37,8 @@ interface Store {
   skipped: ReadonlySet<string>;
   /** A close friend or favourite you pressed Unfollow on once. */
   confirming: string | null;
+  /** You pressed Ask later and have not chosen for how long. */
+  choosingDays: boolean;
 
   /** The Instagram side shows your own followers instead of the current profile. */
   showingFollowers: boolean;
@@ -59,6 +61,8 @@ interface Store {
   setSort(sort: SortOrder): void;
   select(username: string): void;
   decide(decision: Decision, removeFollower?: boolean): Promise<void>;
+  chooseDays(choosing: boolean): void;
+  askLater(days: LaterDays): Promise<void>;
   openFollowers(): Promise<void>;
   showProfile(): void;
   finish(): Promise<void>;
@@ -121,12 +125,12 @@ export const useStore = create<Store>((set, get) => {
     if (queue === "unavailable") return isUnavailable(account);
     if (isUnavailable(account)) return false;
     if (queue === "suggested") return openSuggestions(get().suggestions, { [username]: account }).some((s) => s.username === username);
-    return queue === "todo" ? accountsToDo([account]).length > 0 : !account.decision;
+    return queue === "todo" ? accountsToDo([account]).length > 0 : isUndecided(account);
   };
   const moveTo = (username: string | null) => {
     if (username === get().current) return;
     letGo();
-    set({ current: username, confirming: null, showingFollowers: false });
+    set({ current: username, confirming: null, choosingDays: false, showingFollowers: false });
     if (username && get().browser !== "embedded") void api.openProfile(username).catch((error) => set({ error: messageOf(error) }));
   };
   const advance = () => {
@@ -138,7 +142,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false, busy: false, accounts: {}, browser: "embedded", theme: "system", motion: "medium", view: "lists", queue: "notFollowingBack", queueNames: [], sort: "oldest",
-    current: null, skipped: new Set(), confirming: null, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
+    current: null, skipped: new Set(), confirming: null, choosingDays: false, showingFollowers: false, unavailableInRow: 0, trusted: new Set(), update: null, suggestions: [], offer: null, exportPreview: null, workbookPreview: null,
 
     load: () => run(async () => {
       const state = await api.getState();
@@ -154,10 +158,11 @@ export const useStore = create<Store>((set, get) => {
       const all = Object.values(accounts);
       const members = queue === "todo" ? accountsToDo(all)
         : queue === "suggested" ? openSuggestions(get().suggestions, accounts).map((s) => accounts[s.username])
+        : queue === "askAgain" ? accountsToAskAgain(all)
         : accountsInList(queue, all, lastImport);
-      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null, unavailableInRow: 0 });
+      set({ view: "review", queue, queueNames: sortAccounts(members, sort).map((a) => a.username), current: null, skipped: new Set(), confirming: null, choosingDays: false, unavailableInRow: 0 });
       advance();
-      if (queue !== "todo" && queue !== "suggested" && queue !== get().lastList) {
+      if (queue !== "todo" && queue !== "suggested" && queue !== "askAgain" && queue !== get().lastList) {
         set({ lastList: queue });
         void api.updateSettings({ lastList: queue }).catch((error) => set({ error: messageOf(error) }));
       }
@@ -188,6 +193,21 @@ export const useStore = create<Store>((set, get) => {
         advance();
       });
     },
+    chooseDays(choosing) {
+      const { current, accounts, queue } = get();
+      // Only about people in your lists who don't follow you: that is what can change in the meantime.
+      const applies = queue !== "todo" && queue !== "unavailable" && current && !accounts[current]?.follower;
+      set({ choosingDays: Boolean(choosing && applies), confirming: null });
+    },
+    askLater: (days) => run(async () => {
+      const { current } = get();
+      if (!current) return;
+      const picture = takePicture(current);
+      applyChange(await api.askLater(current, days));
+      set({ choosingDays: false, unavailableInRow: 0 });
+      (await picture)("L");
+      advance();
+    }),
     async finish() {
       const { current } = get();
       if (!current || get().queue !== "todo") return;
@@ -252,6 +272,7 @@ export const useStore = create<Store>((set, get) => {
       if (!get().undoLabel) return;
       const wasUnavailable = (account?: Account) => Boolean(account?.unavailableSince);
       const before = get().accounts;
+      set({ choosingDays: false });
       const change = await api.undo();
       const { username } = change.account;
       if (wasUnavailable(before[username]) && !wasUnavailable(change.account)) set((s) => ({ trusted: new Set(s.trusted).add(username) }));
@@ -345,4 +366,4 @@ export const useStore = create<Store>((set, get) => {
   };
 });
 
-export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : queue === "suggested" ? "Suggested by Claude" : LISTS.find((list) => list.id === queue)!.title);
+export const listTitle = (queue: Queue) => (queue === "todo" ? "To do on Instagram" : queue === "suggested" ? "Suggested by Claude" : queue === "askAgain" ? "Time to decide" : LISTS.find((list) => list.id === queue)!.title);

@@ -3,9 +3,9 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Api } from "../shared/api";
 import { EXPORT_PAGE_URL, followersUrl, isDeletedAccount, profileUrl } from "../shared/instagram";
-import { applyExport, decide, exportWarnings, findAccount, markDone } from "../shared/library";
-import { openSuggestions } from "../shared/lists";
-import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
+import { applyExport, askLater, decide, exportWarnings, findAccount, markDone } from "../shared/library";
+import { isWaiting, openSuggestions } from "../shared/lists";
+import type { Account, AccountChange, AppState, BrowserType, ExportData, ExportPreview, LaterDays, Library, MotionLevel, ProfileCheck, Settings, Suggestion, Theme, UpdateState, WorkbookPreview } from "../shared/types";
 import { openInBrowser } from "./browser";
 import { writeClaudeExtension } from "./claudeExtension";
 import { DownloadFinder } from "./downloads";
@@ -38,6 +38,7 @@ const BROWSERS: BrowserType[] = ["embedded", "default", "chrome", "brave", "fire
 const THEMES: Theme[] = ["system", "light", "dark"];
 const MOTION_LEVELS: MotionLevel[] = ["little", "medium", "lots"];
 const DECISION_LABELS = { keep: "Keep", remove: "Unfollow", mute: "Mute" } as const;
+const LATER_DAYS: LaterDays[] = [30, 90];
 const MAX_UNDO = 100;
 
 export class AppService implements Api {
@@ -118,6 +119,14 @@ export class AppService implements Api {
     if (!Object.hasOwn(DECISION_LABELS, decision)) throw new Error("Unknown decision.");
     const both = decision === "remove" && removeFollower === true;
     return this.changeAccount(username, (account) => decide(account, decision, both), `${both ? "Unfollow and remove" : DECISION_LABELS[decision]} @${username}`);
+  }
+
+  async askLater(username: string, days: LaterDays): Promise<AccountChange> {
+    if (!LATER_DAYS.includes(days)) throw new Error("Choose 30 or 90 days.");
+    return this.changeAccount(username, (account) => {
+      if (account.follower) throw new Error("They already follow you.");
+      return askLater(account, days);
+    }, `Later @${username}`);
   }
 
   async setDone(username: string, done: boolean): Promise<AccountChange> {
@@ -274,7 +283,7 @@ export class AppService implements Api {
       sample: content.rows.slice(0, 5).map(({ username, decision, done }) => ({ username, decision, done })),
       accounts: content.rows.length,
       decisions: decided.length,
-      alreadyDecided: decided.filter((row) => findAccount(this.library, row.username)?.decision).length
+      alreadyDecided: decided.filter((row) => isSettled(findAccount(this.library, row.username))).length
     };
   }
 
@@ -332,6 +341,9 @@ export class AppService implements Api {
   }
 }
 
+/** You already made a choice in the app, and an Excel file doesn't overrule it. */
+const isSettled = (account?: Account) => Boolean(account && (account.decision || isWaiting(account)));
+
 /** Accounts that are not in your lists yet keep their decision until an export includes them. */
 function applyDecisions(library: Library, rows: WorkbookRow[]): Library {
   const now = new Date().toISOString();
@@ -342,7 +354,7 @@ function applyDecisions(library: Library, rows: WorkbookRow[]): Library {
     accounts[row.username] = {
       ...account,
       note: account.note ?? row.note,
-      ...(row.decision && !account.decision ? { decision: row.decision, decidedAt: now, done: row.done } : {})
+      ...(row.decision && !isSettled(account) ? { decision: row.decision, decidedAt: now, done: row.done, askAgainAt: undefined } : {})
     };
   }
   return { ...library, accounts };

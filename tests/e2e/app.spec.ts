@@ -276,6 +276,88 @@ test("unfollows someone and removes them as a follower", async () => {
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
 
+test("asks again later about people who still don't follow you", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], pending: [] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await expect(page.locator("webview.settle")).toBeVisible();
+
+  // The choice of days takes the place of the buttons, and Instagram stays where it is.
+  const paneBox = () => page.locator("webview").boundingBox();
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  const before = await paneBox();
+  await page.keyboard.press("l");
+  await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+  expect(await paneBox()).toEqual(before);
+  // Also in a small window, where the buttons need two rows.
+  await page.keyboard.press("Escape");
+  const small = (width: number) => app.evaluate(({ BrowserWindow }, value) => BrowserWindow.getAllWindows()[0].setSize(value, 800), width);
+  await small(1000);
+  await page.getByRole("button", { name: "Show list" }).click();
+  await page.waitForTimeout(800);
+  const beforeSmall = await paneBox();
+  await page.keyboard.press("l");
+  await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await paneBox()).toEqual(beforeSmall);
+  await page.getByRole("button", { name: "Hide list" }).click();
+  await small(1480);
+  await page.keyboard.press("k"); // means nothing here, so it must not decide
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await expect(heading("ann")).toBeVisible();
+
+  // With the keyboard, also from Instagram, and with the mouse.
+  await pressInPane("l");
+  await expect(page.getByRole("button", { name: "90 days" })).toBeVisible();
+  await pressInPane("9");
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Ask later/ }).click();
+  await page.getByRole("button", { name: "30 days" }).click();
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByText("You'll be asked again")).toHaveCount(0);
+  await page.keyboard.press("l");
+  await page.keyboard.press("3");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await expect(page.getByRole("button", { name: "Review: Don't follow you back" })).toHaveAccessibleDescription(/2 for later/);
+  await expect(page.getByRole("button", { name: "Review them" })).toHaveCount(0);
+
+  // When the day has come, only the people whose turn it is are back.
+  await app.close();
+  const file = path.join(dir, "data", "library.json");
+  const library = JSON.parse(await fs.readFile(file, "utf8"));
+  library.accounts.bob.askAgainAt = "2026-12-25T00:00:00.000Z";
+  await fs.writeFile(file, JSON.stringify(library));
+  await open();
+  await expect(page.getByRole("heading", { name: "Time to decide about 1 person" })).toBeVisible();
+  await page.getByRole("button", { name: "Review them" }).click();
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByText(/You put this off until/)).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+
+  // Someone who follows you back by the next import doesn't come back.
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-23-b.zip"), { following: ["ann", "bob", "cat", "dan"], followers: ["ann", "dan"], pending: [] });
+  await importOffered();
+  await expect(page.getByText("Your lists are up to date.")).toBeVisible();
+  expect(JSON.parse(await fs.readFile(file, "utf8")).accounts.ann.askAgainAt).toBeUndefined();
+
+  // Nobody here can be put off, so the button isn't there.
+  await page.getByRole("button", { name: "Review: Mutual" }).click();
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Ask later/ })).toHaveCount(0);
+});
+
 test("shows a new version with its notes, and Later leaves it waiting", async () => {
   await open();
   const send = (state: object) => app.evaluate(({ BrowserWindow }, value) => BrowserWindow.getAllWindows()[0].webContents.send("ig-unf:update", value), { currentVersion: "1.0.0", version: "2.0.0", ...state });

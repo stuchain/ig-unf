@@ -1,10 +1,10 @@
 import { motionLevel } from "../motion";
 
 /**
- * The icons on Keep, Unfollow and Mute. At rest they are the dot, the ring and the line used everywhere in the app.
- * When the button is used, the dot is a heart for a moment, the ring a trash can, and the line a sound that goes quiet.
+ * The icons on Keep, Unfollow, Mute and Ask later. At rest they are the dot, the ring, the line and the three dots used everywhere in the app.
+ * When the button is used, the dot is a heart for a moment, the ring a trash can, the line a sound that goes quiet, and the three dots a clock.
  */
-type Icon = "keep" | "unfollow" | "mute";
+type Icon = "keep" | "unfollow" | "mute" | "later";
 
 /** Without a profile that pours in, the trash can shuts after this long, in seconds. */
 const ALONE = 0.62;
@@ -62,6 +62,16 @@ const DRAW: Record<Icon, (t: number, landing: number, alone: boolean) => string>
       return `${x.toFixed(2)} ${(10 + Math.sin(x * 1.05 - t * 16) * loud * Math.sin(((x - 3) / 14) * Math.PI)).toFixed(2)}`;
     });
     return `<path d="M${points.join("L")}" ${LINE} stroke-width="${mix(3.6, 2.4, clamp(loud / 3))}"/>`;
+  },
+  later(t, landing) {
+    const shape = clamp(thereAndBack(t, 0.02, landing + 0.5), 0, 1.1);
+    const shown = clamp(shape);
+    // The outer dots move apart and become the rim, and the middle one holds the hands.
+    const outer = [-1, 1].map((side) => `<circle cx="${10 + side * mix(6.2, 7.4, shape)}" cy="10" r="${mix(2.1, 1.2, shown)}" fill="currentColor"/>`).join("");
+    const turned = 360 * smooth(part(t, 0.12, landing + 0.4));
+    return `${outer}<circle cx="10" cy="10" r="${mix(2.1, 1.2, shown)}" fill="currentColor"/>
+      <g opacity="${smooth(shown)}"><circle cx="10" cy="10" r="7.4" ${LINE} stroke-width="2.4"/>
+      <path d="M10 10V5.8" ${LINE} stroke-width="2" transform="rotate(${turned} 10 10)"/><path d="M10 10H12.8" ${LINE} stroke-width="2" transform="rotate(${turned / 12} 10 10)"/></g>`;
   },
   unfollow(t, landing, alone) {
     const shape = thereAndBack(t, 0.02, landing + 0.5);

@@ -2,7 +2,7 @@
 
 # ig-unf
 
-A desktop app for cleaning up who you follow on Instagram. It shows who doesn't follow you back, opens their profiles one by one, and remembers whether you want to keep, mute or unfollow them.
+A desktop app for cleaning up who you follow on Instagram. It shows who doesn't follow you back, opens their profiles one by one, and remembers whether you want to keep, mute or unfollow them, or decide later.
 
 It works from the export Instagram gives you, so there is no scraping. It never clicks anything on Instagram either. You unfollow people yourself.
 
@@ -32,7 +32,7 @@ On a Mac, drag the app to Applications first. After that it updates itself.
   <img src="docs/import-light.gif" alt="Importing an Instagram export">
 </picture>
 
-**2. Go through people.** Press `K` to keep, `R` to unfollow, `M` to mute or `S` to skip. `Ctrl+Z` (`Cmd+Z` on a Mac) takes back the last one.
+**2. Go through people.** Press `K` to keep, `R` to unfollow, `M` to mute or `S` to skip. Not sure yet? Press `L` and the app asks you again in 30 or 90 days, if they still don't follow you. `Ctrl+Z` (`Cmd+Z` on a Mac) takes back the last one.
 
 **3. Unfollow them on Instagram.** The app opens each profile you decided to unfollow. Unfollow there, then press `D` for the next one.
 

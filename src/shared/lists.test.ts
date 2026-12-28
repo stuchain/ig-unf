@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountsInList, accountsToDo, filterAccounts, nextAccount, sortAccounts } from "./lists";
+import { accountsInList, accountsToAskAgain, accountsToDo, filterAccounts, nextAccount, openSuggestions, sortAccounts } from "./lists";
 import type { Account, ImportRecord } from "./types";
 
 const account = (username: string, values: Partial<Account> = {}): Account => ({ username, following: true, follower: false, pending: false, ...values });
@@ -47,5 +47,26 @@ describe("nextAccount", () => {
   it("cycles when everything is skipped and ends only when nothing is open", () => {
     expect(nextAccount(["a", "b"], "b", () => true, new Set(["a", "b"])).username).toBe("a");
     expect(nextAccount(["a"], "a", () => false, new Set()).username).toBeNull();
+  });
+});
+
+describe("people to ask about later", () => {
+  const now = new Date("2027-02-01T12:00:00.000Z");
+  const [past, future] = ["2027-01-27T00:00:00.000Z", "2027-03-28T00:00:00.000Z"];
+  const waiting = account("waiting", { askAgainAt: future });
+  const due = account("due", { askAgainAt: past });
+
+  it("asks again only about people whose day has come and who still don't follow you", () => {
+    const everyone = [waiting, due, account("new"), account("friend", { askAgainAt: past, follower: true }), account("kept", { askAgainAt: past, decision: "keep" }),
+      account("left", { askAgainAt: past, following: false }), account("gone", { askAgainAt: past, unavailableSince: past })];
+    expect(names(accountsToAskAgain(everyone, now))).toEqual(["due"]);
+  });
+  it("counts them as undecided only once their day has come", () => {
+    expect(names(filterAccounts([waiting, due], "", "undecided", now))).toEqual(["due"]);
+    expect(names(filterAccounts([waiting, due], "", "later", now))).toEqual(["waiting"]);
+  });
+  it("holds back Claude's suggestion until then", () => {
+    const suggestions = [waiting, due].map(({ username }) => ({ username, decision: "remove" as const, reason: "x" }));
+    expect(openSuggestions(suggestions, { waiting, due }, now).map((s) => s.username)).toEqual(["due"]);
   });
 });
