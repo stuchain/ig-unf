@@ -118,6 +118,29 @@ describe("AppService", () => {
     await service.setUnavailable("a", false);
     expect((await find("a", await AppService.start(platform)))?.unavailableSince).toBeUndefined();
   });
+  it("puts someone off for 30 or 90 days, remembers it, and can undo it", async () => {
+    await importLists(["a", "b"], ["b"]);
+    expect((await service.askLater("a", 30)).undoLabel).toBe("Later @a");
+    expect((await find("a", await AppService.start(platform)))?.askAgainAt).toBeDefined();
+    await service.undo();
+    expect((await find("a"))?.askAgainAt).toBeUndefined();
+    await expect(service.askLater("a", 7 as never)).rejects.toThrow(/30 or 90/);
+    await expect(service.askLater("b", 30)).rejects.toThrow(/already follow you/);
+  });
+  it("treats putting someone off as a choice that an Excel file doesn't overrule", async () => {
+    const file = path.join(dir, "old.xlsx");
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("S").addRows([["Username", "Decision"], ["a", "remove"], ["b", "keep"]]);
+    await wb.xlsx.writeFile(file);
+    await importLists(["a", "b"], []);
+    await service.askLater("a", 90);
+    vi.mocked(platform.pickFile).mockResolvedValue(file);
+    const preview = (await service.pickWorkbook())!;
+    expect(preview).toMatchObject({ decisions: 2, alreadyDecided: 1 });
+    await service.applyWorkbook(preview.id);
+    expect((await find("a"))?.decision).toBeUndefined();
+    expect((await find("b"))?.decision).toBe("keep");
+  });
   it("keeps every decision when they arrive at the same time", async () => {
     const names = Array.from({ length: 20 }, (_, i) => `u${i}`);
     await importLists(names, []);

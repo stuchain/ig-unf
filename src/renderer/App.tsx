@@ -5,6 +5,7 @@ import type { BrowserType } from "../shared/types";
 import { bridge } from "./api";
 import { GetExportView } from "./components/GetExportView";
 import { ExportPreviewDialog, WorkbookPreviewDialog } from "./components/ImportDialogs";
+import { HistoryView } from "./components/HistoryView";
 import { ListsView } from "./components/ListsView";
 import { Messages } from "./components/Messages";
 import { ReviewView } from "./components/ReviewView";
@@ -46,7 +47,7 @@ export function App() {
   return <div className="flex h-screen flex-col" {...drop.handlers}>
     <Header />
     {ready ? <main className="relative flex min-h-0 flex-1 flex-col">
-      {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : <ListsView />}
+      {view === "review" ? <ReviewView /> : view === "getExport" ? <><OfferStrip /><GetExportView /></> : view === "history" ? <><OfferStrip /><HistoryView /></> : <ListsView />}
       {view === "review" ? null : <Messages className="bottom-6" />}
     </main> : <Messages className="bottom-6" />}
     <ExportPreviewDialog />
@@ -56,19 +57,23 @@ export function App() {
 }
 
 function Header() {
-  const { view, queue, accounts, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
+  const { view, queue, accounts, history, busy, browser, undoLabel, show, openQueue, undo, setBrowser } = useStore();
   const todo = accountsToDo(Object.values(accounts)).length;
   const tab = (active: boolean) => (active ? "" : "text-soft hover:text-ink");
   const inTodo = view === "review" && queue === "todo";
-  return <header className="flex flex-wrap items-center gap-2 px-6 py-2.5">
+  const inHistory = view === "history";
+  const inLists = !inTodo && !inHistory;
+  return <header className="flex items-center gap-2 px-6 py-2.5">
     <Logo className="mr-2" />
-    <nav className="flex gap-1">
-      <Button look="quiet" className={tab(!inTodo)} aria-current={inTodo ? undefined : "page"} onClick={() => show("lists")}>Lists</Button>
+    <nav className="flex shrink-0 gap-1">
+      <Button look="quiet" className={tab(inLists)} aria-current={inLists ? "page" : undefined} onClick={() => show("lists")}>Lists</Button>
       <Button look="quiet" className={tab(inTodo)} aria-current={inTodo ? "page" : undefined} disabled={!todo && !inTodo} onClick={() => openQueue("todo")}>To do on Instagram ({todo})</Button>
+      <Button look="quiet" className={tab(inHistory)} aria-current={inHistory ? "page" : undefined} disabled={!history.length} onClick={() => show("history")}>History</Button>
     </nav>
-    <div className="ml-auto flex items-center gap-3">
+    {/* Undo gives way when it gets tight, so the bar stays one row and the profile below it stays put. */}
+    <div className="ml-auto flex min-w-0 items-center gap-3 whitespace-nowrap [&>*]:shrink-0">
       <UpdateStatus />
-      <Button look="quiet" disabled={!undoLabel || busy} onClick={() => void undo()} title={`${undoLabel ? `Undo: ${undoLabel}. ` : ""}${UNDO_KEYS}. Only changes the app, not Instagram.`}><Undo2 size={16} /><span className="max-w-44 truncate xl:max-w-80">{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</span></Button>
+      <Button look="quiet" className="min-w-0 !shrink" disabled={!undoLabel || busy} onClick={() => void undo()} title={`${undoLabel ? `Undo: ${undoLabel}. ` : ""}${UNDO_KEYS}. Only changes the app, not Instagram.`}><Undo2 size={16} /><span className="max-w-44 truncate xl:max-w-80">{undoLabel ? `Undo: ${undoLabel}` : "Undo"}</span></Button>
       <label className="flex items-center gap-2 text-sm text-soft"><span className="sr-only xl:not-sr-only">Open profiles in</span>
         <select title="Open profiles in" value={browser} disabled={busy} onChange={(event) => void setBrowser(event.target.value as BrowserType)} className={`${selectClass} text-ink`}>
           <option value="embedded">This window</option><option value="default">Default browser</option><option value="chrome">Chrome</option>

@@ -95,6 +95,7 @@ body {
   --small: 1;
   --press: 1;
 }
+@keyframes draw { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px); } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 var(--far); } }
 @keyframes slide-in { from { opacity: 0; translate: calc(var(--far) * -2) 0; } }
@@ -112,6 +113,7 @@ body {
 @keyframes burst { 0% { translate: 0 0; scale: 0; opacity: 1; } 60% { opacity: 1; } 100% { translate: var(--x) var(--y); scale: 1; opacity: 0; } }
 @keyframes hop { 35% { translate: var(--hop-x, 0) var(--hop-y, 0); rotate: var(--hop-turn, 0deg); } }
 .appear { animation: appear var(--move) backwards; }
+.draw { animation: draw calc(var(--pace) * 2) cubic-bezier(0.3, 0, 0.2, 1) backwards; }
 .rise { animation: rise var(--move) calc(var(--turn, 0) * var(--wait)) backwards; }
 .slide-in { animation: slide-in var(--move) backwards; }
 .slide-out { animation: slide-out var(--leave) forwards; }
@@ -136,6 +138,7 @@ dialog.sink::backdrop { animation: vanish var(--leave) forwards; }
 .burst { opacity: 0; }
 :root[data-motion="lots"] .burst { animation: burst 1100ms calc(280ms + var(--turn, 0) * 40ms) cubic-bezier(0.1, 0.7, 0.3, 1) both; }
 
+.turn { transition: rotate var(--move), transform var(--move); }
 .tick { transition: height var(--move), background-color var(--colour); }
 .slider-dot { transition: transform var(--move); }
 .slider-dot > span { transition: scale var(--move); }
@@ -160,6 +163,7 @@ button:hover > .lucide-x { rotate: 90deg; }
 .list-row circle:first-child { --hop-x: 3px; }
 .list-row circle:last-child:not(:first-child) { --hop-x: -3px; }
 [data-motion="little"] :is(.button svg, .list-row circle, .loading > *, .jump, .slider-land) { animation: none !important; }
+[data-motion="little"] .draw { animation: appear var(--move) backwards; }
 [data-motion="little"] button:hover > .lucide-x { rotate: none; }
 
 details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size var(--move), opacity var(--colour), content-visibility var(--pace) allow-discrete; }

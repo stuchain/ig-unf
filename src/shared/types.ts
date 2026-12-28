@@ -1,4 +1,6 @@
 export type Decision = "keep" | "remove" | "mute";
+/** For how many days you can put a decision off. */
+export type LaterDays = 30 | 90;
 /** Whether Instagram shows a profile that certainly exists. "unknown" when that could not be seen. */
 export type ProfileCheck = "shown" | "notShown" | "unknown";
 export type Theme = "system" | "light" | "dark";
@@ -23,6 +25,8 @@ export interface Account {
   decidedAt?: string;
   /** With the decision "remove": also remove them from your own followers. */
   removeFollower?: boolean;
+  /** You put the decision off until this day. Kept once the day has come, until you decide or it no longer applies. */
+  askAgainAt?: string;
   /** The decided action was carried out on Instagram. */
   done?: boolean;
   doneAt?: string;
@@ -60,6 +64,17 @@ export interface ImportChanges {
   completed: string[];
 }
 
+export type HistoryChanges = Omit<ImportChanges, "completed">;
+
+/** Your lists at the time of one import. */
+export interface HistoryEntry {
+  date: string;
+  followers: number;
+  following: number;
+  /** Compared with the entry before it. Undefined for the first one. */
+  changes?: HistoryChanges;
+}
+
 export interface ImportRecord {
   fileName: string;
   owner?: string;
@@ -93,6 +108,8 @@ export interface Library {
 export interface AppState {
   accounts: Account[];
   lastImport?: ImportRecord;
+  /** Oldest first. */
+  history: HistoryEntry[];
   settings: Settings;
   undoLabel?: string;
   /** Workbook used by the Excel-based version of the app, if one is remembered. */
@@ -128,7 +145,7 @@ export interface WorkbookPreview {
   sample: { username: string; decision?: Decision; done: boolean }[];
   accounts: number;
   decisions: number;
-  /** Accounts that already have a decision in the app; those are kept. */
+  /** Accounts you already decided on or put off in the app; that is kept. */
   alreadyDecided: number;
   warnings: string[];
 }

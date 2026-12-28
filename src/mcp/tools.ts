@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { readSuggestions, writeSuggestions } from "../main/library/suggestions";
 import { findAccount } from "../shared/library";
-import { accountsInList, filterAccounts, isUnavailable, LISTS, openSuggestions, sortAccounts, type ListId } from "../shared/lists";
+import { accountsInList, filterAccounts, isUndecided, isUnavailable, isWaiting, LISTS, localDay, openSuggestions, sortAccounts, type ListId } from "../shared/lists";
 import type { Account, Library, Suggestion } from "../shared/types";
 
 export interface Files {
@@ -25,6 +25,7 @@ const describe = (account: Account) => ({
   favorite: account.favorite || undefined,
   decision: account.decision,
   alsoRemoveAsFollower: account.removeFollower,
+  putOffUntil: account.askAgainAt && localDay(account.askAgainAt),
   done: account.done || undefined,
   note: account.note
 });
@@ -53,7 +54,7 @@ export function createServer({ readLibrary, suggestionsFile }: Files, version: s
       followers: last.counts.followers,
       lists: LISTS.map(({ id, title }) => {
         const members = accountsInList(id, accounts, last);
-        return { list: id, title, total: members.length, undecided: members.filter((a) => !a.decision).length };
+        return { list: id, title, total: members.length, undecided: members.filter((a) => isUndecided(a)).length };
       }),
       suggestionsWaiting: openSuggestions(await readSuggestions(suggestionsFile), library.accounts).length
     });
@@ -64,7 +65,7 @@ export function createServer({ readLibrary, suggestionsFile }: Files, version: s
     description: "Accounts in one list, a page at a time. Ask again with a higher offset until all are read.",
     inputSchema: z.object({
       list: z.enum(LIST_IDS).describe(LISTS.map((list) => `${list.id}: ${list.description}`).join(" ")),
-      show: z.enum(["undecided", "all", "keep", "remove", "mute"]).default("undecided").describe("Filter by the person's decision. remove means unfollow, or cancel a pending request."),
+      show: z.enum(["undecided", "all", "keep", "remove", "mute", "later"]).default("undecided").describe("Filter by the person's decision. remove means unfollow, or cancel a pending request. later means they put the decision off, until putOffUntil."),
       search: z.string().max(60).default("").describe("Part of a username"),
       order: z.enum(["oldest", "newest", "name"]).default("oldest").describe("By follow date or by name"),
       offset: z.number().int().min(0).default(0),
@@ -101,6 +102,7 @@ export function createServer({ readLibrary, suggestionsFile }: Files, version: s
         const username = suggestion.username.trim().replace(/^@/, "").toLowerCase();
         const account = findAccount({ accounts }, username);
         const why = !account || !(account.following || account.pending) ? "not in the lists" : account.decision ? `already decided: ${account.decision}`
+          : isWaiting(account) ? `the person put this off until ${localDay(account.askAgainAt!)}`
           : isUnavailable(account) ? "profile not available"
           : account.pending && suggestion.decision === "mute" ? "a pending request can only be kept or removed" : undefined;
         if (why) refused.push({ username, why });

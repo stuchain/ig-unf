@@ -1,4 +1,4 @@
-import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, ProfileCheck, Settings, Suggestion, UpdateState, WorkbookPreview } from "./types";
+import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, LaterDays, ProfileCheck, Settings, Suggestion, UpdateState, WorkbookPreview } from "./types";
 
 /**
  * Everything the window can ask the main process to do. This is the only definition:
@@ -13,6 +13,8 @@ export interface Api {
   dismissDownload(path: string): Promise<void>;
   /** `removeFollower` goes with "remove": also remove them from your followers. */
   decide(username: string, decision: Decision, removeFollower?: boolean): Promise<AccountChange>;
+  /** Leaves the decision open and asks again after that many days. */
+  askLater(username: string, days: LaterDays): Promise<AccountChange>;
   setDone(username: string, done: boolean): Promise<AccountChange>;
   setUnavailable(username: string, unavailable: boolean): Promise<AccountChange>;
   /** Opens a profile that certainly exists, to tell profiles that are gone from Instagram limiting you. */

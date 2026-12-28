@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ListId } from "../../shared/lists";
 import type { Account } from "../../shared/types";
-import { isUnavailable } from "../../shared/lists";
+import { isUnavailable, isWaiting } from "../../shared/lists";
 
 function Svg({ width, children, className = "", label }: { width: number; children: ReactNode; className?: string; label?: string }) {
   return <svg viewBox={`0 0 ${width} 20`} className={`h-5 w-auto shrink-0 ${className}`} fill="none" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>{children}</svg>;
@@ -41,5 +41,6 @@ export function DecisionDot({ account }: { account: Account }) {
   if (account.decision === "keep") return <Svg width={20} className="!h-3"><Dot x={10} kind="full" /></Svg>;
   if (account.decision === "remove") return <Svg width={20} className="!h-3"><Dot x={10} kind="ring" /></Svg>;
   if (account.decision === "mute") return <Svg width={20} className="!h-3"><path d="M2 10h16" stroke="currentColor" strokeWidth={4} strokeLinecap="round" /></Svg>;
+  if (isWaiting(account)) return <Svg width={20} className="!h-3">{[3, 10, 17].map((x) => <circle key={x} cx={x} cy={10} r={2.6} fill="currentColor" />)}</Svg>;
   return null;
 }

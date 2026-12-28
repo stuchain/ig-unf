@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyExport, decide, emptyLibrary, exportWarnings, markDone } from "./library";
-import { accountsToDo } from "./lists";
+import { applyExport, askLater, decide, emptyLibrary, exportWarnings, markDone } from "./library";
+import { accountsToDo, isUndecided } from "./lists";
 import type { ExportData, Library } from "./types";
 
 const people = (names: string[], date = "2019-01-01T00:00:00.000Z") => names.map((username) => ({ username, date }));
@@ -88,5 +88,39 @@ describe("removing someone as a follower too", () => {
     expect(more).toMatchObject({ decision: "remove", removeFollower: true });
     expect(more.done).toBeUndefined();
     expect(decide(more, "keep").removeFollower).toBeUndefined();
+  });
+});
+
+describe("asking again later", () => {
+  const today = new Date(2026, 11, 28, 15, 30);
+  const start = () => change(applyExport(emptyLibrary(), data(["a", "b"], ["b"], { pending: people(["p"]) })), "a", (a) => askLater(a, 30, today));
+
+  it("comes back at the start of the day, 30 or 90 days on", () => {
+    const { a } = start().accounts;
+    expect(a.askAgainAt).toBe(new Date(2027, 0, 27).toISOString());
+    expect(isUndecided(a, today)).toBe(false);
+    expect(isUndecided(a, new Date(2027, 0, 26, 23, 59))).toBe(false);
+    expect(isUndecided(a, new Date(2027, 0, 27, 0, 0))).toBe(true);
+    expect(askLater(a, 90, today).askAgainAt).toBe(new Date(2027, 2, 28).toISOString());
+  });
+  it("replaces a decision, and a decision replaces it", () => {
+    const unfollow = markDone(decide(start().accounts.a, "remove", true), true);
+    expect(unfollow.askAgainAt).toBeUndefined();
+    const later = askLater(unfollow, 30, today);
+    expect([later.decision, later.decidedAt, later.removeFollower, later.done, later.doneAt]).toEqual(Array(5).fill(undefined));
+  });
+  it("survives an import that shows they still don't follow you", () => {
+    expect(applyExport(start(), data(["a"], [])).accounts.a.askAgainAt).toBeDefined();
+  });
+  it("ends when an import shows that they follow you", () => {
+    expect(applyExport(start(), data(["a"], ["a"])).accounts.a.askAgainAt).toBeUndefined();
+  });
+  it("ends when you no longer follow them, so following them again starts fresh", () => {
+    const noted = change(start(), "a", (a) => ({ ...a, note: "met in Rome" }));
+    expect(applyExport(noted, data(["b"], [])).accounts.a.askAgainAt).toBeUndefined();
+  });
+  it("goes on when a request is accepted", () => {
+    const asked = change(start(), "p", (p) => askLater(p, 30, today));
+    expect(applyExport(asked, data(["p"], [])).accounts.p).toMatchObject({ following: true, askAgainAt: expect.any(String) });
   });
 });

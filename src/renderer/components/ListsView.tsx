@@ -1,5 +1,6 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
-import { accountsInList, LISTS, openSuggestions } from "../../shared/lists";
+import { changeGroups } from "../../shared/history";
+import { accountsInList, accountsToAskAgain, isUndecided, isWaiting, LISTS, openSuggestions } from "../../shared/lists";
 import { inTurn, useCountUp } from "../motion";
 import type { Theme } from "../../shared/types";
 import { useStore } from "../state/useStore";
@@ -13,7 +14,7 @@ export function ListsView() {
   return <div className="min-h-0 flex-1 overflow-auto">
     <div className="appear mx-auto w-full max-w-5xl space-y-12 px-8 pb-10 pt-6">
       <DownloadOfferBanner />
-      {lastImport ? <><Suggestions /><Lists /><Changes /></> : <Welcome />}
+      {lastImport ? <><AskAgain /><Suggestions /><Lists /><Changes /></> : <Welcome />}
       <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
         {lastImport ? <ImportAgain /> : null}
         <ExcelActions />
@@ -73,7 +74,7 @@ function Lists() {
   const all = Object.values(accounts);
   const lists = LISTS.map((list) => {
     const members = accountsInList(list.id, all, lastImport);
-    return { ...list, total: members.length, left: list.id === "unavailable" ? 0 : members.filter((a) => !a.decision).length };
+    return { ...list, total: members.length, left: list.id === "unavailable" ? 0 : members.filter((a) => isUndecided(a)).length, later: members.filter((a) => isWaiting(a)).length };
   });
   const unfinished = lists.find((list) => list.id === lastList && list.left > 0);
   return <section>
@@ -94,7 +95,7 @@ function Lists() {
               <span className="block text-xl font-semibold tracking-tight">{list.title}</span>
               <span className="block text-sm text-soft">{list.description}</span>
             </span>
-            <span className="shrink-0 text-sm text-soft">{!list.total || list.id === "unavailable" ? "" : list.left ? `${list.left.toLocaleString()} undecided` : "All decided"}</span>
+            <span className="shrink-0 text-sm text-soft">{!list.total || list.id === "unavailable" ? "" : [list.left ? `${list.left.toLocaleString()} undecided` : "", list.later ? `${list.later.toLocaleString()} for later` : ""].filter(Boolean).join(", ") || "All decided"}</span>
             <span className="w-28 shrink-0 text-right text-4xl font-semibold tracking-tighter tabular-nums"><CountUp value={list.total} /></span>
           </span>
         </button>
@@ -110,16 +111,10 @@ function CountUp({ value }: { value: number }) {
 function Changes() {
   const changes = useStore((s) => s.lastImport?.changes);
   if (!changes) return null;
-  const groups = [
-    { title: "New followers", names: changes.newFollowers },
-    { title: "No longer follow you", names: changes.lostFollowers },
-    { title: "You started following", names: changes.newFollowing },
-    { title: "You no longer follow", names: changes.noLongerFollowing }
-  ];
   return <section>
     <h2 className="mb-1 text-xl font-semibold tracking-tight">Since your previous export</h2>
     <p className="mb-3 text-sm text-soft">Someone who changed their username shows up as one person gone and one new.</p>
-    <div className="grid gap-3 sm:grid-cols-2">{groups.map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
+    <div className="grid gap-3 sm:grid-cols-2">{changeGroups(changes).map(({ title, names }) => <details key={title} className="rounded-3xl bg-fog px-6 py-4">
       <summary className="cursor-pointer text-sm font-semibold">{title} ({names.length})</summary>
       <ul className="mt-2 max-h-48 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-all py-0.5">@{name}</li>)}</ul>
     </details>)}</div>
@@ -144,6 +139,23 @@ function ExcelActions() {
       <Button disabled={busy} onClick={() => void pickWorkbook()}><FileSpreadsheet size={16} />Bring in decisions</Button>
       <Button disabled={busy || !lastImport} onClick={() => void exportWorkbook()}><FileSpreadsheet size={16} />Export to Excel</Button>
     </div>
+  </section>;
+}
+
+/** People you put off, now that their day has come. */
+function AskAgain() {
+  const { accounts, lastImport, openQueue } = useStore();
+  const due = accountsToAskAgain(Object.values(accounts));
+  if (!due.length) return null;
+  const listsFrom = lastImport!.exportedAt ?? lastImport!.importedAt;
+  // The app only knows who follows you from the export, and that may be from before the day they were put off to.
+  const isOld = due.some((a) => a.askAgainAt! > listsFrom);
+  return <section className="rise flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-fog px-6 py-5">
+    <div>
+      <h2 className="text-lg font-semibold tracking-tight">Time to decide about {due.length.toLocaleString()} {due.length === 1 ? "person" : "people"}</h2>
+      <p className="text-sm">You put this off. They didn't follow you in your export of {formatDate(listsFrom)}.{isOld ? " Import a new one first to see if they do now." : ""}</p>
+    </div>
+    <Button look="primary" onClick={() => openQueue("askAgain")}>Review them</Button>
   </section>;
 }
 

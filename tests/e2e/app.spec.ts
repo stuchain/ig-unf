@@ -164,6 +164,86 @@ test("stops moving past profiles when Instagram shows none at all", async () => 
   await expect(page.getByText("Instagram lists this account as deleted.")).toBeVisible();
 });
 
+test("putting people off and new exports work together, and both are still there after a restart", async () => {
+  const add = (day: string, following: string[], followers: string[]) => writeExportZip(path.join(dir, "downloads", `instagram-me-2026-${day}-a.zip`),
+    { following, followers, pending: [] }, new Date(`2026-${day}T12:00:00Z`));
+  await add("10-10", ["ann", "bob", "cat"], ["dan"]);
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  for (const name of ["ann", "bob", "cat"]) {
+    await expect(heading(name)).toBeVisible();
+    await page.keyboard.press("l");
+    await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+    // Going to another screen and back in the middle of choosing leaves nothing behind.
+    if (name === "ann") {
+      await page.getByRole("button", { name: "History", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Your history" })).toBeVisible();
+      await page.keyboard.press("3");
+      await page.getByRole("button", { name: "Lists", exact: true }).click();
+      await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+      await expect(heading("ann")).toBeVisible();
+      await expect(page.getByRole("button", { name: "30 days" })).toHaveCount(0);
+      await page.keyboard.press("l");
+      await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+    }
+    await page.keyboard.press("3");
+  }
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  await page.getByRole("button", { name: "Back to lists" }).click();
+
+  // Ann follows back, you stopped following Cat, and Bob is still waiting.
+  await add("11-10", ["ann", "bob"], ["ann", "dan"]);
+  await importOffered();
+  await expect(page.getByText("Your lists are up to date.")).toBeVisible();
+  const check = async () => {
+    await expect(page.getByRole("button", { name: "Review: Don't follow you back" })).toHaveAccessibleDescription(/1 for later/);
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByText("1 joined, 0 left").click();
+    await expect(page.getByText("New followers (1)")).toBeVisible();
+    await expect(page.getByText("You no longer follow (1)")).toBeVisible();
+    await expect(page.getByText("@cat")).toBeVisible();
+  };
+  await check();
+  await app.close();
+  const file = path.join(dir, "data", "library.json");
+  const library = JSON.parse(await fs.readFile(file, "utf8"));
+  expect([library.accounts.ann.askAgainAt, library.accounts.cat, typeof library.accounts.bob.askAgainAt]).toEqual([undefined, undefined, "string"]);
+  await open();
+  await check();
+});
+
+test("shows how your lists changed over your exports, and who came and went", async () => {
+  const add = (day: string, followers: string[]) => writeExportZip(path.join(dir, "downloads", `instagram-me-2026-${day}-a.zip`),
+    { following: ["ann", "bob"], followers, pending: [] }, new Date(`2026-${day}T12:00:00Z`));
+  await add("10-10", ["bob", "cat"]);
+  await open();
+  const tab = page.getByRole("button", { name: "History", exact: true });
+  await expect(tab).toBeDisabled();
+  await importOffered();
+  await tab.click();
+  await expect(page.getByText("This is your first export.")).toBeVisible();
+  await add("11-10", ["bob", "dan", "eve"]);
+  await importOffered();
+  await expect(page.getByRole("status")).toContainText("Your lists are up to date");
+  await add("12-10", ["bob", "dan", "eve"]);
+  await importOffered();
+  await tab.click();
+
+  await expect(page.getByRole("img", { name: /^Followers: 2 on .*, 3 on / })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^You follow: 2 on .*, 2 on / })).toBeVisible();
+  await expect(page.getByText(/^1 more since/)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: /followers, \d+ following/ })).toHaveText([/Nothing changed/, /2 joined, 1 left/, /Start of your history/]);
+  await page.getByText("2 joined, 1 left").click();
+  await expect(page.getByText("New followers (2)")).toBeVisible();
+  await expect(page.getByText("@cat")).toBeVisible();
+  // Pointing at the chart shows the numbers of that export in both charts.
+  await page.mouse.move(0, 0);
+  const box = (await page.getByRole("img", { name: /^Followers/ }).boundingBox())!;
+  await page.mouse.move(box.x + 30, box.y + 80);
+  await expect(page.getByRole("figure").filter({ hasText: "Followers" })).toContainText(/^Followers2/);
+});
+
 test("shows problems on the first screen", async () => {
   await open();
   const bad = path.join(dir, "bad.zip");
@@ -274,6 +354,88 @@ test("unfollows someone and removes them as a follower", async () => {
   await page.getByRole("button", { name: /Remove as follower too/ }).click();
   await expect(page.getByRole("button", { name: "Copy name and open my followers" })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});
+
+test("asks again later about people who still don't follow you", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], pending: [] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  await page.getByRole("button", { name: "Review: Don't follow you back" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await expect(page.locator("webview.settle")).toBeVisible();
+
+  // The choice of days takes the place of the buttons, and Instagram stays where it is.
+  const paneBox = () => page.locator("webview").boundingBox();
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  const before = await paneBox();
+  await page.keyboard.press("l");
+  await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+  expect(await paneBox()).toEqual(before);
+  // Also in a small window, where the buttons need two rows.
+  await page.keyboard.press("Escape");
+  const small = (width: number) => app.evaluate(({ BrowserWindow }, value) => BrowserWindow.getAllWindows()[0].setSize(value, 800), width);
+  await small(1000);
+  await page.getByRole("button", { name: "Show list" }).click();
+  await page.waitForTimeout(800);
+  const beforeSmall = await paneBox();
+  await page.keyboard.press("l");
+  await expect(page.getByRole("button", { name: "30 days" })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await paneBox()).toEqual(beforeSmall);
+  await page.getByRole("button", { name: "Hide list" }).click();
+  await small(1480);
+  await page.keyboard.press("k"); // means nothing here, so it must not decide
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await expect(heading("ann")).toBeVisible();
+
+  // With the keyboard, also from Instagram, and with the mouse.
+  await pressInPane("l");
+  await expect(page.getByRole("button", { name: "90 days" })).toBeVisible();
+  await pressInPane("9");
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Ask later/ }).click();
+  await page.getByRole("button", { name: "30 days" }).click();
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByText("You'll be asked again")).toHaveCount(0);
+  await page.keyboard.press("l");
+  await page.keyboard.press("3");
+  await expect(heading("cat")).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await expect(page.getByRole("button", { name: "Review: Don't follow you back" })).toHaveAccessibleDescription(/2 for later/);
+  await expect(page.getByRole("button", { name: "Review them" })).toHaveCount(0);
+
+  // When the day has come, only the people whose turn it is are back.
+  await app.close();
+  const file = path.join(dir, "data", "library.json");
+  const library = JSON.parse(await fs.readFile(file, "utf8"));
+  library.accounts.bob.askAgainAt = "2026-12-25T00:00:00.000Z";
+  await fs.writeFile(file, JSON.stringify(library));
+  await open();
+  await expect(page.getByRole("heading", { name: "Time to decide about 1 person" })).toBeVisible();
+  await page.getByRole("button", { name: "Review them" }).click();
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByText(/You put this off until/)).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+
+  // Someone who follows you back by the next import doesn't come back.
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-23-b.zip"), { following: ["ann", "bob", "cat", "dan"], followers: ["ann", "dan"], pending: [] });
+  await importOffered();
+  await expect(page.getByText("Your lists are up to date.")).toBeVisible();
+  expect(JSON.parse(await fs.readFile(file, "utf8")).accounts.ann.askAgainAt).toBeUndefined();
+
+  // Nobody here can be put off, so the button isn't there.
+  await page.getByRole("button", { name: "Review: Mutual" }).click();
+  await expect(page.getByRole("button", { name: /^Keep/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Ask later/ })).toHaveCount(0);
 });
 
 test("shows a new version with its notes, and Later leaves it waiting", async () => {

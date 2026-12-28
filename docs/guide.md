@@ -16,9 +16,12 @@ Download the file for your computer from the [latest release](https://github.com
 1. **Get your lists.** Press **Get my list from Instagram**. The app opens Instagram's export page and shows what to pick: only *Followers and following*, for *All time*. Instagram can take a while to prepare it.
 2. **Import.** Download the zip. The app notices it in your Downloads folder and offers to import it. You can also drop the zip (or the unzipped folder) on the window, or choose it yourself. You see the numbers and any warnings before anything changes.
 3. **Review a list.** Each profile opens in the window or in your browser. Skipped accounts come back at the end. **Show list** opens the list of people, where you can search, filter and sort. Close friends and favourites are marked and need a second press to unfollow.
+   **Ask later** is for people you're not sure about, such as someone you only just followed. Choose 30 or 90 days, and they count as handled until then. When the time comes, the Lists screen offers to go through them. The app only knows who follows you from your last import, so import a new export first: people who follow you by then are not brought up again.
 4. **To do on Instagram.** Go through what you decided, do it on Instagram, and press **Done**. To remove someone from your followers, the app copies their name and opens your followers list, where you paste it and click Remove.
 
 Next time, import a new export. Decisions are kept, changes since the last export are listed, and unfollows you have finished are ticked off.
+
+**History** shows your followers and the people you follow over time, one point for each export. Click an export below the charts to see who joined and who left. Point at a chart to see the numbers of that day. If you import two exports made on the same day, only the last one counts. Only imports are recorded, so someone who came and went between two exports doesn't show up.
 
 | Key | Action |
 |-----|--------|
@@ -26,6 +29,7 @@ Next time, import a new export. Decisions are kept, changes since the last expor
 | `R` or `2` | Unfollow, or cancel a pending request |
 | `F` | Unfollow, and also remove them from your followers (only for people who follow you) |
 | `M` or `3` | Mute |
+| `L` | Ask later. Then `3` for 30 days, `9` for 90 days or `Esc` to go back (only for people who don't follow you) |
 | `S` | Skip |
 | `A` | Approve what Claude suggests |
 | `X` | The profile is not available |

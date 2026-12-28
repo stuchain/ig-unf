@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ExternalLink } from "lucide-react";
-import { accountsToDo, filterAccounts, isUnavailable, openSuggestions, type DecisionFilter, type SortOrder } from "../../shared/lists";
+import { accountsToDo, filterAccounts, isUndecided, isUnavailable, isWaiting, openSuggestions, type DecisionFilter, type SortOrder } from "../../shared/lists";
 import { followersUrl, isDeletedAccount, profileUrl } from "../../shared/instagram";
 import type { Account } from "../../shared/types";
 import { stopGenie } from "../genie";
@@ -14,7 +14,7 @@ import { Name, Rolling } from "./Name";
 import { Button, formatDate, inputClass, selectClass } from "./ui";
 
 export const decisionLabel = (account: Account) =>
-  !account.decision ? "" : account.decision === "keep" ? "Keep" : account.decision === "mute" ? "Mute" : `${account.pending ? "Cancel request" : "Unfollow"}${account.removeFollower ? " + remove" : ""}`;
+  !account.decision ? (isWaiting(account) ? "Later" : "") : account.decision === "keep" ? "Keep" : account.decision === "mute" ? "Mute" : `${account.pending ? "Cancel request" : "Unfollow"}${account.removeFollower ? " + remove" : ""}`;
 
 const LIST_OPEN_KEY = "listOpen";
 
@@ -53,7 +53,7 @@ export function ReviewView() {
 function useQueue() {
   const { queue, queueNames, accounts } = useStore();
   const members = useMemo(() => queueNames.flatMap((name) => accounts[name] ?? []), [queueNames, accounts]);
-  const open = useMemo(() => new Set(queue === "todo" ? accountsToDo(members) : members.filter((a) => !a.decision && !isUnavailable(a))), [queue, members]);
+  const open = useMemo(() => new Set(queue === "todo" ? accountsToDo(members) : members.filter((a) => isUndecided(a) && !isUnavailable(a))), [queue, members]);
   const handled = members.length - open.size;
   const unavailable = members.filter(isUnavailable).length;
   const count = (queue === "unavailable" ? unavailable : handled).toLocaleString();
@@ -68,6 +68,8 @@ function Person({ account }: { account: Account }) {
     account.following ? (account.followedAt ? `You followed them on ${formatDate(account.followedAt)}.` : "You follow them.") : "",
     account.pending ? (account.requestedAt ? `You asked to follow them on ${formatDate(account.requestedAt)}.` : "Your request is waiting.") : "",
     account.follower ? "They follow you." : "They don't follow you.",
+    isWaiting(account) ? `You'll be asked again on ${formatDate(account.askAgainAt)}.`
+      : account.askAgainAt && !account.decision ? `You put this off until ${formatDate(account.askAgainAt)}.` : "",
     account.note ? `Note: ${account.note}` : ""
   ].filter(Boolean);
   // Keyed by name, so each next person comes in instead of the letters changing in place.
@@ -153,7 +155,7 @@ function QueueList({ leaving }: { leaving: boolean }) {
       <div className="flex gap-2">
         <select aria-label="Show" value={filter} onChange={(event) => setFilter(event.target.value as DecisionFilter)} className={`${selectClass} min-w-0 flex-1`}>
           <option value="all">All</option>{queue === "todo" ? null : <option value="undecided">Undecided</option>}
-          <option value="keep">Keep</option><option value="remove">Unfollow</option><option value="mute">Mute</option>
+          <option value="keep">Keep</option><option value="remove">Unfollow</option><option value="mute">Mute</option>{queue === "todo" ? null : <option value="later">Later</option>}
         </select>
         <select aria-label="Order" value={sort} onChange={(event) => setSort(event.target.value as SortOrder)} className={`${selectClass} min-w-0 flex-1`}>
           <option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="name">A to Z</option>
@@ -180,13 +182,17 @@ function DecisionBar({ account }: { account: Account }) {
   const { members } = useQueue();
   // Shown for everyone when anyone here follows you, so the buttons stay in place from one person to the next.
   const canRemoveFollowers = members.some((a) => a.follower);
-  const { queue, busy, browser, decide, finish, skip, setUnavailable, openProfile } = useStore();
+  // The other way round for asking later: that is only for people who don't follow you.
+  const canAskLater = members.some((a) => !a.follower);
+  const { queue, busy, browser, choosingDays, decide, chooseDays, finish, skip, setUnavailable, openProfile } = useStore();
   const removeLabel = account.pending ? "Cancel request" : "Unfollow";
   const big = "px-6 py-3 text-base aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-ink";
   const small = "px-3.5 py-3 aria-pressed:bg-fog aria-pressed:underline";
   return <div className="relative flex justify-center bg-fog px-4 py-3">
     <Messages className="bottom-full pb-3" />
-    <div role="group" aria-label="Decide" className="flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-paper p-2 shadow-lg shadow-black/10">
+    <div role="group" aria-label="Decide" className="relative flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-paper p-2 shadow-lg shadow-black/10">
+      {choosingDays ? <DayChoice className={big} /> : null}
+      <div className={choosingDays ? "invisible contents" : "contents"}>
       {queue === "unavailable" ? (account.unavailableSince ? <Button look="primary" className={big} disabled={busy} onClick={() => void setUnavailable(false)}><Check size={16} />It opens again</Button> : null) : queue === "todo" ? <>
         <Button shortcut="D" look="primary" className={big} disabled={busy || account.done} onClick={() => void finish()}><Check size={16} />Done</Button>
         <Button shortcut="K" className={big} disabled={busy} onClick={() => void decide("keep")}><ActionIcon icon="keep" />Keep instead</Button>
@@ -195,11 +201,30 @@ function DecisionBar({ account }: { account: Account }) {
         <Button shortcut="R" look="primary" className={big} disabled={busy} aria-pressed={account.decision === "remove" && !account.removeFollower} onClick={() => void decide("remove")}><ActionIcon icon="unfollow" />{removeLabel}</Button>
         {canRemoveFollowers ? <Button shortcut="F" look="quiet" className={small} disabled={busy || !account.follower} aria-pressed={Boolean(account.removeFollower)} title={account.follower ? "Also remove them from your followers" : "They don't follow you"} onClick={() => void decide("remove", true)}>{removeLabel} + remove follower</Button> : null}
         {account.pending ? null : <Button shortcut="M" look="quiet" className={small} disabled={busy} aria-pressed={account.decision === "mute"} onClick={() => void decide("mute")}><ActionIcon icon="mute" />Mute</Button>}
+        {canAskLater ? <Button shortcut="L" look="quiet" className={small} disabled={busy || account.follower} aria-pressed={isWaiting(account)} title={account.follower ? "They already follow you" : "Decide in 30 or 90 days, if they still don't follow you"} onClick={() => chooseDays(true)}><ActionIcon icon="later" />Ask later</Button> : null}
       </>}
       <Button shortcut="S" look="quiet" className={small} disabled={busy} onClick={skip}>Skip</Button>
       {queue === "unavailable" ? null : <Button shortcut="X" look="quiet" className={small} disabled={busy} title="Instagram says this page isn't available" onClick={() => void setUnavailable(true)}>Not available</Button>}
       {browser === "embedded" ? <Button look="quiet" className={small} aria-label="Open in your browser" title="Open in your browser" onClick={() => void openProfile()}><ExternalLink size={16} /></Button> : null}
+      </div>
     </div>
+  </div>;
+}
+
+/** Lies where the other buttons are. They keep their room, so Instagram stays put. */
+function DayChoice({ className }: { className: string }) {
+  const { busy, askLater, chooseDays } = useStore();
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    // Closing takes the focused button away, so the one that opened this gets the focus back.
+    return () => { requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-shortcut="L"]')?.focus(); }); };
+  }, []);
+  return <div className="appear absolute inset-0 flex items-center justify-center gap-1.5">
+    <p className="px-4 text-sm font-medium">If they still don't follow you, ask again in</p>
+    <Button ref={first} shortcut="3" className={className} disabled={busy} onClick={() => void askLater(30)}>30 days</Button>
+    <Button shortcut="9" className={className} disabled={busy} onClick={() => void askLater(90)}>90 days</Button>
+    <Button shortcut="Esc" look="quiet" className="px-3.5 py-3" disabled={busy} onClick={() => chooseDays(false)}>Cancel</Button>
   </div>;
 }
 
