@@ -128,6 +128,12 @@ export interface AccountChange {
   undoLabel?: string;
 }
 
+/** What Undo put back: one account, or everyone in a list after picking again. */
+export interface UndoChange {
+  accounts: Account[];
+  undoLabel?: string;
+}
+
 export interface ExportPreview {
   id: string;
   fileName: string;

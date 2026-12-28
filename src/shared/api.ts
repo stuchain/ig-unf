@@ -1,4 +1,5 @@
-import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, LaterDays, ProfileCheck, Settings, Suggestion, UpdateState, WorkbookPreview } from "./types";
+import type { ListId } from "./lists";
+import type { AccountChange, AppState, Decision, DownloadOffer, ExportPreview, LaterDays, ProfileCheck, Settings, Suggestion, UndoChange, UpdateState, WorkbookPreview } from "./types";
 
 /**
  * Everything the window can ask the main process to do. This is the only definition:
@@ -19,7 +20,9 @@ export interface Api {
   setUnavailable(username: string, unavailable: boolean): Promise<AccountChange>;
   /** Opens a profile that certainly exists, to tell profiles that are gone from Instagram limiting you. */
   checkInstagram(): Promise<ProfileCheck>;
-  undo(): Promise<AccountChange>;
+  /** Makes everyone you kept or muted in a list undecided again. */
+  pickAgain(list: ListId): Promise<AppState>;
+  undo(): Promise<UndoChange>;
   /** What the Instagram pane shows now, as a JPEG. Only for the animation: it is not saved anywhere. */
   takePicture(): Promise<Uint8Array | null>;
   openProfile(username: string): Promise<void>;

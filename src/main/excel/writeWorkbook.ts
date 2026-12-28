@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { profileUrl } from "../../shared/instagram";
-import { localDay, sortAccounts } from "../../shared/lists";
+import { followerNow, followingNow, isUnfollowed, localDay, sortAccounts } from "../../shared/lists";
 import type { Account, Decision } from "../../shared/types";
 
 const FILL: Record<Decision, string> = { keep: "FFC6EFCE", remove: "FFFFC7CE", mute: "FFFFEB9C" };
@@ -31,9 +31,9 @@ export async function writeWorkbook(filePath: string, accounts: Account[]): Prom
       done: account.decision ? yesNo(account.done) : "",
       // Excel dates have no time zone, so this is the day as you see it in the app.
       askAgain: account.askAgainAt ? new Date(localDay(account.askAgainAt)) : null,
-      following: yesNo(account.following),
-      follower: yesNo(account.follower),
-      pending: yesNo(account.pending),
+      following: yesNo(followingNow(account)),
+      follower: yesNo(followerNow(account)),
+      pending: yesNo(account.pending && !isUnfollowed(account)),
       date: account.followedAt ? new Date(account.followedAt) : null,
       note: account.note ?? ""
     });

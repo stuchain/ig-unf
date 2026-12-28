@@ -24,7 +24,9 @@ async function open(): Promise<void> {
     args: [...(PACKAGED_APP ? [] : [ROOT]), `--user-data-dir=${path.join(dir, "data")}`],
     env: { ...process.env as Record<string, string>, IG_UNF_DOWNLOADS: path.join(dir, "downloads"), IG_UNF_SUGGESTIONS: suggestionsFile() }
   });
-  await app.evaluate(({ session, shell }) => {
+  await app.evaluate(async ({ app: electronApp, session, shell }) => {
+    // On a slow computer this can run before Electron is ready, and there is no session until then.
+    await electronApp.whenReady();
     session.fromPartition("persist:ig-unf").protocol.handle("https", (request) => {
       const { pathname } = new URL(request.url);
       // Like Instagram, the message is added by a script after the page has loaded.
@@ -354,6 +356,49 @@ test("unfollows someone and removes them as a follower", async () => {
   await page.getByRole("button", { name: /Remove as follower too/ }).click();
   await expect(page.getByRole("button", { name: "Copy name and open my followers" })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});
+
+test("picks again without the people you unfollowed", async () => {
+  await writeExportZip(path.join(dir, "downloads", "instagram-me-2026-12-20-a.zip"),
+    { following: ["ann", "bob", "cat", "dan"], followers: ["dan"], pending: [] }, new Date("2026-12-20T00:00:00Z"));
+  await open();
+  await importOffered();
+  const list = page.getByRole("button", { name: "Review: Don't follow you back" });
+  await list.click();
+  for (const [name, key] of [["ann", "r"], ["bob", "k"], ["cat", "k"]]) {
+    await expect(heading(name)).toBeVisible();
+    await page.keyboard.press(key);
+  }
+  await page.getByRole("button", { name: "Go through the 1 to do on Instagram" }).click();
+  await expect(heading("ann")).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(page.getByText("Nothing left to do on Instagram")).toBeVisible();
+  if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}-finished.png` }); }
+
+  // The numbers count the unfollow straight away.
+  await page.getByRole("button", { name: "Back to lists" }).click();
+  await expect(page.getByRole("heading", { name: "You follow 3 people" })).toBeVisible();
+  await expect(list).toHaveAccessibleDescription(/All decided 2$/);
+  if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}-lists.png` }); }
+
+  // Only the two you kept come by again, and Undo puts the whole round back.
+  await page.getByRole("button", { name: "Pick again: Don't follow you back" }).click();
+  await expect(heading("bob")).toBeVisible();
+  await expect(page.getByText("0 of 2 handled")).toBeAttached();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByText("Everyone in this list is handled")).toBeVisible();
+  await page.getByRole("button", { name: "Pick again", exact: true }).click();
+  await expect(heading("bob")).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(heading("cat")).toBeVisible();
+
+  // After a restart the round goes on where it was, still without ann.
+  await app.close();
+  await open();
+  await page.getByRole("button", { name: /^Continue: Don't follow you back, 1 left/ }).click();
+  await expect(heading("cat")).toBeVisible();
+  await page.getByRole("button", { name: "Show list" }).click();
+  await expect(page.getByRole("complementary").getByRole("listitem")).toHaveText([/bob/, /cat/]);
 });
 
 test("asks again later about people who still don't follow you", async () => {

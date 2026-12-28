@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { readSuggestions, writeSuggestions } from "../main/library/suggestions";
 import { findAccount } from "../shared/library";
-import { accountsInList, filterAccounts, isUndecided, isUnavailable, isWaiting, LISTS, localDay, openSuggestions, sortAccounts, type ListId } from "../shared/lists";
+import { accountsInList, filterAccounts, followerNow, followingNow, isUndecided, isUnavailable, isWaiting, LISTS, localDay, openSuggestions, sortAccounts, type ListId } from "../shared/lists";
 import type { Account, Library, Suggestion } from "../shared/types";
 
 export interface Files {
@@ -40,7 +40,7 @@ export function createServer({ readLibrary, suggestionsFile }: Files, version: s
 
   server.registerTool("get_overview", {
     title: "Show list sizes",
-    description: "Sizes of the person's Instagram lists, how many accounts are undecided in each, and when the lists were last updated.",
+    description: "Sizes of the person's Instagram lists, how many accounts are undecided in each, and when the lists were last updated. People they already unfollowed are left out.",
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async () => {
@@ -50,8 +50,8 @@ export function createServer({ readLibrary, suggestionsFile }: Files, version: s
     if (!last) return text("No lists yet. The person has to import their Instagram export in the ig-unf app first.");
     return text({
       listsFrom: (last.exportedAt ?? last.importedAt).slice(0, 10),
-      following: last.counts.following,
-      followers: last.counts.followers,
+      following: accounts.filter(followingNow).length,
+      followers: accounts.filter(followerNow).length,
       lists: LISTS.map(({ id, title }) => {
         const members = accountsInList(id, accounts, last);
         return { list: id, title, total: members.length, undecided: members.filter((a) => isUndecided(a)).length };

@@ -90,3 +90,14 @@ it("writes when to ask again, and does not read it back as a decision", async ()
   expect(row[headers.indexOf("Ask again on")]).toEqual(new Date("2027-01-27"));
   expect((await readDecisions(file)).rows).toEqual([{ username: "a", decision: undefined, done: false, note: undefined }]);
 });
+
+it("writes that you no longer follow someone you unfollowed", async () => {
+  const file = path.join(dir, "out.xlsx");
+  await writeWorkbook(file, [{ username: "gone", following: true, follower: true, pending: false, decision: "remove", removeFollower: true, done: true }, { username: "open", following: true, follower: true, pending: false, decision: "remove" }]);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const sheet = wb.worksheets[0];
+  const column = (name: string) => (sheet.getRow(1).values as string[]).indexOf(name);
+  expect([2, 3].map((row) => ["Username", "Done", "You follow", "Follows you"].map((name) => sheet.getRow(row).getCell(column(name)).value)))
+    .toEqual([["gone", "Yes", "No", "No"], ["open", "No", "Yes", "Yes"]]);
+});

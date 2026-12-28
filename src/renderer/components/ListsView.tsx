@@ -1,11 +1,12 @@
 import { Download, FileSpreadsheet, FolderOpen, Plug } from "lucide-react";
 import { changeGroups } from "../../shared/history";
-import { accountsInList, accountsToAskAgain, isUndecided, isWaiting, LISTS, openSuggestions } from "../../shared/lists";
+import { accountsInList, accountsToAskAgain, accountsToDo, followerNow, followingNow, isUndecided, isWaiting, LISTS, openSuggestions } from "../../shared/lists";
 import { inTurn, useCountUp } from "../motion";
 import type { Theme } from "../../shared/types";
 import { useStore } from "../state/useStore";
 import { ListDots } from "./Dots";
 import { MotionSlider } from "./MotionSlider";
+import { NextRoundButton, useNextRound } from "./NextRound";
 import { Button, formatDate, selectClass } from "./ui";
 import { AboutVersion } from "./Updates";
 
@@ -71,19 +72,21 @@ function Welcome() {
 
 function Lists() {
   const { accounts, lastImport, lastList, openQueue } = useStore();
+  const round = useNextRound();
   const all = Object.values(accounts);
   const lists = LISTS.map((list) => {
     const members = accountsInList(list.id, all, lastImport);
     return { ...list, total: members.length, left: list.id === "unavailable" ? 0 : members.filter((a) => isUndecided(a)).length, later: members.filter((a) => isWaiting(a)).length };
   });
-  const unfinished = lists.find((list) => list.id === lastList && list.left > 0);
+  // A new round starts once the last one is carried out on Instagram.
+  const offerRound = lastList && (round.left > 0 || !accountsToDo(all).length);
   return <section>
     <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
       <div>
-        <h1 className="text-5xl font-semibold leading-none tracking-tighter">You follow {lastImport!.counts.following.toLocaleString()} people</h1>
-        <p className="mt-3 text-soft">{lastImport!.counts.followers.toLocaleString()} follow you. From your export of {formatDate(lastImport!.exportedAt ?? lastImport!.importedAt)}.</p>
+        <h1 className="text-5xl font-semibold leading-none tracking-tighter">You follow {all.filter(followingNow).length.toLocaleString()} people</h1>
+        <p className="mt-3 text-soft">{all.filter(followerNow).length.toLocaleString()} follow you. From your export of {formatDate(lastImport!.exportedAt ?? lastImport!.importedAt)}.</p>
       </div>
-      {unfinished ? <Button look="primary" className="px-6 py-3 text-base" onClick={() => openQueue(unfinished.id)}>Continue: {unfinished.title}, {unfinished.left.toLocaleString()} left</Button> : null}
+      {offerRound ? <NextRoundButton round={round} look="primary" className="px-6 py-3 text-base" /> : null}
     </div>
     <ul className="-mx-5">
       {lists.map((list, i) => <li key={list.id} className="rise" style={inTurn(i)}>

@@ -25,10 +25,19 @@ export function isUnavailable(account: Account): boolean {
   return Boolean(account.unavailableSince) || isDeletedAccount(account.username);
 }
 
-/** Accounts whose profile cannot be opened are only in their own list, so they don't get in the way of the others. */
+/** You marked the unfollow as done. The last export may still list them, because it is from before that. */
+export function isUnfollowed(account: Account): boolean {
+  return account.decision === "remove" && Boolean(account.done);
+}
+
+export const followingNow = (account: Account): boolean => account.following && !isUnfollowed(account);
+export const followerNow = (account: Account): boolean => account.follower && !(isUnfollowed(account) && account.removeFollower);
+
+/** Accounts whose profile cannot be opened are only in their own list, so they don't get in the way of the others. People you have unfollowed are in none. */
 export function accountsInList(id: ListId, everyone: Account[], lastImport?: ImportRecord): Account[] {
-  if (id === "unavailable") return everyone.filter((a) => (a.following || a.pending) && isUnavailable(a));
-  const accounts = everyone.filter((a) => !isUnavailable(a));
+  const connected = everyone.filter((a) => !isUnfollowed(a));
+  if (id === "unavailable") return connected.filter((a) => (a.following || a.pending) && isUnavailable(a));
+  const accounts = connected.filter((a) => !isUnavailable(a));
   switch (id) {
     case "notFollowingBack": return accounts.filter((a) => a.following && !a.follower);
     case "stoppedFollowingYou": {
@@ -65,6 +74,12 @@ export function accountsToAskAgain(accounts: Account[], now = new Date()): Accou
 /** Decisions that still need you to do something on Instagram. */
 export function accountsToDo(accounts: Account[]): Account[] {
   return accounts.filter((a) => (a.decision === "remove" || a.decision === "mute") && !a.done && isConnected(a) && !isUnavailable(a));
+}
+
+/** The people in a list you can choose from once more: kept or muted. Whoever is still to do or put off stays as it is. */
+export function accountsToPickAgain(id: ListId, everyone: Account[], lastImport?: ImportRecord): Account[] {
+  if (id === "unavailable") return [];
+  return accountsInList(id, everyone, lastImport).filter((a) => a.decision === "keep" || (a.decision === "mute" && a.done));
 }
 
 /** Suggestions still worth showing: for accounts in your lists that you have not decided on yourself. */
